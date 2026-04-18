@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# 环境变量（敏感信息）
+.env
+
+# YouTube OAuth2 凭据（每个频道独立，不提交）
+channels/**/credentials.json
+channels/**/token.json
+
+# 生成的媒体文件（体积大，不提交）
+channels/**/audio/*.mp3
+channels/**/audio/*.wav
+channels/**/videos/*.mp4
+channels/**/videos/*.mov
+
+# 缩略图（可提交，体积小）
+# channels/**/videos/*.jpg
+
+# 本地素材库（体积大）
+shared/stock_footage/*.mp4
+shared/stock_footage/*.mov
+shared/music/*.mp3
+shared/music/*.wav
+shared/fonts/*.ttf
+shared/fonts/*.otf
+shared/fonts/*.ttc
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# 日志
+*.log
+logs/

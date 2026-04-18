@@ -1,0 +1,116 @@
+# YouTube 频道配置模板
+# 复制此文件到 channels/{channel-name}/config.yaml 并修改
+
+channel:
+  # 频道基本信息
+  name: "频道名称"          # 显示名称
+  handle: "@handle"        # YouTube @handle
+  language: "zh-TW"        # 主要语言：zh-TW / zh-CN / en
+  niche: "science-life"    # 细分赛道（见下方说明）
+
+  # YouTube API 凭据（每个频道独立）
+  credentials_file: "credentials.json"   # OAuth2 凭据文件路径
+  channel_id: ""           # 填入后不再需要搜索
+
+# 内容策略
+content:
+  # 发布频率
+  upload_frequency: "daily"   # daily / every_2_days / weekly
+  upload_time: "08:00"        # 发布时间（频道受众所在时区）
+  timezone: "Asia/Taipei"     # 时区
+
+  # 视频规格
+  video_format: "landscape"   # landscape(16:9) / shorts(9:16) / both
+  target_duration_min: 5      # 目标时长（分钟）- landscape
+  target_duration_shorts: 60  # Shorts 时长（秒）
+
+  # 脚本风格
+  script_style:
+    tone: "curious_scientific"    # 好奇/科学的语气
+    opening_hook: true            # 是否使用强钩子开头
+    cta_at_end: true              # 结尾是否引导订阅
+    word_count_per_minute: 180    # 语速对应字数（中文）
+
+# AI 生成配置
+ai:
+  model: "claude-opus-4-6"        # 脚本生成模型
+  topics_per_batch: 30            # 每次批量生成选题数
+
+  # 选题偏好（影响 AI 选题方向）
+  topic_preferences:
+    - "日常现象的科学原理"
+    - "人体与健康的冷知识"
+    - "心理学实验结论"
+    - "历史上的科学发现"
+    - "食物与营养的真相"
+
+  # 禁止话题
+  topic_blacklist:
+    - "政治相关"
+    - "宗教信仰"
+    - "争议性社会议题"
+
+# 语音合成
+tts:
+  provider: "elevenlabs"     # elevenlabs / azure / openai
+  voice_id: ""               # 语音 ID（从 provider 获取）
+  speed: 1.0                 # 语速倍数
+  pitch: 0                   # 音调调整
+
+# 视频制作
+video:
+  resolution: "1920x1080"    # 分辨率
+  fps: 30
+
+  # 字幕设置
+  subtitles:
+    enabled: true
+    font: "NotoSansCJK-Bold"
+    font_size: 52
+    color: "#FFFFFF"
+    outline_color: "#000000"
+    position: "bottom"        # bottom / middle
+
+  # 素材来源
+  footage_sources:
+    - type: "pexels"          # 免版权视频
+      api_key_env: "PEXELS_API_KEY"
+    - type: "pixabay"
+      api_key_env: "PIXABAY_API_KEY"
+    - type: "local"           # 本地素材库
+      path: "../../shared/stock_footage"
+
+  # 背景音乐
+  bgm:
+    enabled: true
+    volume: 0.08              # 背景音乐音量（0-1）
+    source: "../../shared/music"
+
+# SEO 设置
+seo:
+  # 标题公式（变量：{topic}, {keyword}）
+  title_templates:
+    - "為什麼{topic}？科學終於給出答案"
+    - "{topic}的真正原因，99%的人都不知道"
+    - "科學解釋：{topic}背後的真相"
+    - "你以為你懂{topic}？科學家這樣說"
+
+  # 固定标签（每个视频都加）
+  default_tags:
+    - "科學"
+    - "科普"
+    - "知識"
+    - "冷知識"
+
+  # 频道描述模板
+  description_footer: |
+
+    ─────────────────────
+    訂閱頻道，每天一個科學知識 👉
+    ─────────────────────
+
+# 数据追踪
+analytics:
+  track_daily: true
+  alert_viral_threshold: 10000    # 播放量达到此数触发通知
+  report_day: "monday"            # 每周报告日

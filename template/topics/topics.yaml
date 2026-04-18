@@ -1,0 +1,30 @@
+# 选题数据库
+# 状态: pending(待制作) / scripting(写脚本中) / producing(制作中) / scheduled(已排期) / published(已发布) / archived(已归档)
+
+topics:
+  - id: "001"
+    topic: "为什么睡觉时会突然抖一下"
+    status: "pending"
+    category: "人体科学"
+    estimated_virality: 9
+    hook: "你有没有经历过，快睡着时突然感觉自己在下坠，然后猛地抖了一下惊醒？"
+    keywords: ["睡觉抖动", "肌阵挛", "睡眠惊跳"]
+    created_at: ""
+    published_at: ""
+    video_id: ""
+    views: 0
+
+  - id: "002"
+    topic: "为什么打哈欠会传染"
+    status: "pending"
+    category: "心理学"
+    estimated_virality: 7
+    hook: "你现在读到这句话，可能马上就要打哈欠了"
+    keywords: ["打哈欠传染", "哈欠心理学", "镜像神经元"]
+    created_at: ""
+    published_at: ""
+    video_id: ""
+    views: 0
+
+# 添加更多选题到此文件
+# 或使用 pipeline/generate_topics.py 自动生成

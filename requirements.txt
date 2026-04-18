@@ -1,0 +1,34 @@
+## Python 核心依赖
+anthropic>=0.40.0
+pyyaml>=6.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+rich>=13.0.0
+
+## AI / LLM
+openai>=1.0.0             # OpenAI TTS
+
+## TTS 配音合成
+pydub>=0.25.1             # 音频拼接
+azure-cognitiveservices-speech>=1.30.0  # Azure TTS（可选）
+
+## 视频制作
+moviepy>=1.0.3            # 视频合成（需要 FFmpeg）
+pillow>=10.0.0            # 图像处理 / 缩略图生成
+numpy>=1.24.0             # moviepy 依赖
+
+## YouTube API
+google-api-python-client>=2.100.0
+google-auth-httplib2>=0.1.0
+google-auth-oauthlib>=1.0.0
+
+## Web 界面
+gradio>=4.0.0             # Gradio Web UI（旧版，保留兼容）
+fastapi>=0.110.0          # FastAPI 后端（新版 Web 界面）
+uvicorn[standard]>=0.29.0 # ASGI 服务器
+sse-starlette>=2.0.0      # SSE 支持
+
+## 工具
+tqdm>=4.66.0              # 进度条
+schedule>=1.2.0           # 定时调度
+pytz>=2024.1              # 时区处理（排期发布）
