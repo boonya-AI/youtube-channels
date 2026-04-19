@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 YouTube 上传器 - 通过 YouTube Data API v3 自动上传视频
 支持 OAuth2 授权、SEO 元数据设置、排期发布
@@ -35,12 +37,12 @@ def load_config(channel: str) -> dict:
 
 
 def load_topic(channel: str, topic_id: str) -> dict:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            return t
+    """从数据库获取选题"""
+    from db import get_db
+    topic = get_db().get_topic(channel, topic_id)
+    if not topic:
+        raise ValueError(f"选题 ID {topic_id} 不存在")
+    return topic
     raise ValueError(f"选题 ID {topic_id} 不存在")
 
 
@@ -319,17 +321,9 @@ def upload_to_youtube(
 # ──────────────────────────── 状态更新 ────────────────────────────
 
 def update_topic_after_upload(channel: str, topic_id: str, video_id: str) -> None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            t["status"] = "published"
-            t["video_id"] = video_id
-            t["published_at"] = datetime.now().strftime("%Y-%m-%d")
-            break
-    with open(topics_path, "w", encoding="utf-8") as f:
-        yaml.dump(data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    """上传后更新选题状态为 published"""
+    from db import get_db
+    get_db().update_topic_after_upload(channel, topic_id, video_id)
     console.print(f"[dim]选题状态已更新: scheduled → published (video_id: {video_id})[/dim]")
 
 

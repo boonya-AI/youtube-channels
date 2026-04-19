@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 每日自动化入口 - 分步执行 YouTube 视频生产全流水线
 每步执行前等待用户确认，支持断点续跑
@@ -57,51 +59,27 @@ def load_config(channel: str) -> dict:
 
 
 def get_pending_topic(channel: str) -> dict | None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return None
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    pending = [t for t in data.get("topics", []) if t["status"] == "pending"]
-    if not pending:
-        return None
-    return max(pending, key=lambda t: t.get("estimated_virality", 0))
+    """获取潜力最高的 pending 选题"""
+    from db import get_db
+    return get_db().get_next_topic_by_status(channel, "pending")
 
 
 def get_scripting_topic(channel: str) -> dict | None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return None
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    scripting = [t for t in data.get("topics", []) if t["status"] == "scripting"]
-    if not scripting:
-        return None
-    return max(scripting, key=lambda t: t.get("estimated_virality", 0))
+    """获取潜力最高的 scripting 选题"""
+    from db import get_db
+    return get_db().get_next_topic_by_status(channel, "scripting")
 
 
 def get_producing_topic(channel: str) -> dict | None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return None
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    producing = [t for t in data.get("topics", []) if t["status"] == "producing"]
-    if not producing:
-        return None
-    return max(producing, key=lambda t: t.get("estimated_virality", 0))
+    """获取潜力最高的 producing 选题"""
+    from db import get_db
+    return get_db().get_next_topic_by_status(channel, "producing")
 
 
 def get_scheduled_topic(channel: str) -> dict | None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return None
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    scheduled = [t for t in data.get("topics", []) if t["status"] == "scheduled"]
-    if not scheduled:
-        return None
-    return max(scheduled, key=lambda t: t.get("estimated_virality", 0))
+    """获取潜力最高的 scheduled 选题"""
+    from db import get_db
+    return get_db().get_next_topic_by_status(channel, "scheduled")
 
 
 def print_header(channel: str, config: dict) -> None:
@@ -143,12 +121,8 @@ def print_step_result(success: bool, message: str = "") -> None:
 
 def show_progress_summary(channel: str) -> None:
     """展示当前选题的进度状态"""
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    topics = data.get("topics", [])
+    from db import get_db
+    topics = get_db().list_topics(channel)
 
     status_counts = {}
     for t in topics:
@@ -179,31 +153,29 @@ def show_progress_summary(channel: str) -> None:
 
 def step_topics(channel: str, config: dict, topic_id_override: str | None, auto_yes: bool) -> str | None:
     """Step 1: 检查选题库，不足时生成新选题"""
+    from db import get_db
+    db = get_db()
+
     pending = get_pending_topic(channel)
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
+    topics = db.list_topics(channel)
+    pending_count = sum(1 for t in topics if t.get("status") == "pending")
+    console.print(f"[dim]当前 pending 选题数: {pending_count}[/dim]")
 
-    if topics_path.exists():
-        with open(topics_path, encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-        all_topics = data.get("topics", [])
-        pending_count = sum(1 for t in all_topics if t.get("status") == "pending")
-        console.print(f"[dim]当前 pending 选题数: {pending_count}[/dim]")
-
-        if pending_count < 5:
-            console.print(f"[yellow]⚠️  pending 选题不足（{pending_count} 个），建议补充[/yellow]")
-            should_gen = auto_yes or Confirm.ask("是否现在生成新选题？", default=True)
-            if should_gen:
-                count = int(Prompt.ask("生成数量", default="30")) if not auto_yes else 30
-                try:
-                    sys.path.insert(0, str(ROOT / "pipeline"))
-                    from generate_topics import generate_topics, save_topics, display_topics
-                    new_topics = generate_topics(channel, count)
-                    display_topics(new_topics)
-                    save_topics(channel, new_topics)
-                    console.print(f"[green]✓ 已生成并保存 {len(new_topics)} 个选题[/green]")
-                except Exception as e:
-                    console.print(f"[red]选题生成失败: {e}[/red]")
-                    return None
+    if pending_count < 5:
+        console.print(f"[yellow]⚠️  pending 选题不足（{pending_count} 个），建议补充[/yellow]")
+        should_gen = auto_yes or Confirm.ask("是否现在生成新选题？", default=True)
+        if should_gen:
+            count = int(Prompt.ask("生成数量", default="30")) if not auto_yes else 30
+            try:
+                sys.path.insert(0, str(ROOT / "pipeline"))
+                from generate_topics import generate_topics, save_topics, display_topics
+                new_topics = generate_topics(channel, count)
+                display_topics(new_topics)
+                save_topics(channel, new_topics)
+                console.print(f"[green]✓ 已生成并保存 {len(new_topics)} 个选题[/green]")
+            except Exception as e:
+                console.print(f"[red]选题生成失败: {e}[/red]")
+                return None
 
     # 确定本次要处理的选题
     if topic_id_override:

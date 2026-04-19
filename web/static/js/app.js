@@ -2,39 +2,8 @@
 let currentChannel = '';
 let isRunning = false;
 let guideStep = 1; // 1=选择频道 2=生成选题 3=执行流水线 4=查看结果
+let currentTab = 'dashboard'; // 当前激活的tab
 
-
-/* ════════════════ 组件加载 ════════════════ */
-async function loadComponent(containerId, componentPath) {
-    const container = document.getElementById(containerId);
-    if (!container) {
-        console.error('容器不存在:', containerId);
-        return;
-    }
-    try {
-        const response = await fetch(componentPath);
-        if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
-        const html = await response.text();
-        container.innerHTML = html;
-    } catch (err) {
-        container.innerHTML = \`<div style="color:var(--red)">加载组件失败: \${err.message}</div>\`;
-        console.error(\`加载组件 \${componentPath} 失败:\`, err);
-    }
-}
-
-async function loadAllComponents() {
-    // 加载导航栏
-    await loadComponent('nav-container', '/static/components/nav.html');
-    // 加载Tab导航
-    await loadComponent('tabnav-container', '/static/components/tabnav.html');
-    // 加载默认Tab（dashboard）
-    await loadComponent('tab-content-container', '/static/components/dashboard.html');
-    // 确保全局频道选择器事件绑定
-    const globalChannel = document.getElementById('globalChannel');
-    if (globalChannel) {
-        globalChannel.addEventListener('change', onChannelChange);
-    }
-}
 /* ════════════════ 工具函数 ════════════════ */
 function $(id){ return document.getElementById(id) }
 function toast(msg, type='success'){
@@ -61,85 +30,116 @@ function updateGuide(step){
   guideStep = step;
   for(let i=1;i<=4;i++){
     const el = $('gs'+i);
+    if(!el) continue;
     el.classList.remove('done','active');
     if(i < step) el.classList.add('done');
     else if(i === step) el.classList.add('active');
   }
   for(let i=1;i<=3;i++){
     const arrow = $('ga'+i);
+    if(!arrow) continue;
     arrow.classList.toggle('lit', i < step);
   }
 }
 
+/* ════════════════ 组件加载 ════════════════ */
+async function loadComponent(containerId, componentPath) {
+  const container = document.getElementById(containerId);
+  if (!container) {
+    console.error('容器不存在:', containerId);
+    return;
+  }
+  try {
+    const response = await fetch(componentPath);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const html = await response.text();
+    container.innerHTML = html;
+  } catch (err) {
+    container.innerHTML = `<div style="color:var(--red)">加载组件失败: ${err.message}</div>`;
+    console.error(`加载组件 ${componentPath} 失败:`, err);
+  }
+}
+
 /* ════════════════ Tab 切换 ════════════════ */
-function switchTab(name, btn){
-    // 先隐藏所有tab内容
-    document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
-    // 更新tab按钮状态
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    // 如果btn未传入，自动查找对应的Tab按钮
-    if(!btn){
-        const tabMap = {dashboard:0, topics:1, pipeline:2};
-        const idx = tabMap[name];
-        if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
+async function switchTab(name, btn){
+  // 更新tab按钮状态
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  if(!btn){
+    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3};
+    const idx = tabMap[name];
+    if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
+  }
+  if(btn) btn.classList.add('active');
+  
+  // 动态加载对应组件
+  const container = document.getElementById('tab-content-container');
+  if (!container) return;
+  
+  const componentMap = {
+    dashboard: '/components/dashboard.html',
+    topics: '/components/topics.html',
+    pipeline: '/components/pipeline.html',
+    settings: '/components/settings.html'
+  };
+  const path = componentMap[name];
+  if (path) {
+    try {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const html = await response.text();
+      container.innerHTML = html;
+      currentTab = name;
+      // 加载完成后执行该tab特有的初始化
+      if(name==='dashboard') loadDashboard();
+      if(name==='topics') loadTopics();
+      if(name==='pipeline') initPipeline();
+      if(name==='settings') loadSettings();
+    } catch (err) {
+      container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
     }
-    if(btn) btn.classList.add('active');
-    
-    // 动态加载对应组件
-    const container = document.getElementById('tab-content-container');
-    if (!container) return;
-    
-    const componentMap = {
-        dashboard: '/static/components/dashboard.html',
-        topics: '/static/components/topics.html',
-        pipeline: '/static/components/pipeline.html'
-    };
-    const path = componentMap[name];
-    if (path) {
-        fetch(path)
-            .then(r => r.text())
-            .then(html => {
-                container.innerHTML = html;
-                // 加载完成后执行该tab特有的初始化
-                if(name==='dashboard') loadDashboard();
-                if(name==='topics') loadTopics();
-                if(name==='pipeline') syncPipelineChannel();
-            })
-            .catch(err => {
-                container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
-            });
-    } else {
-        container.innerHTML = '<div style="color:var(--red)">未知tab: ' + name + '</div>';
-    }
+  } else {
+    container.innerHTML = '<div style="color:var(--red)">未知tab: ' + name + '</div>';
+  }
 }
 
 /* ════════════════ 频道管理 ════════════════ */
 async function loadChannels(){
   const channels = await api('/channels');
   const gch = $('globalChannel');
+  if(gch){
+    gch.innerHTML = '<option value="">选择频道...</option>';
+    channels.forEach(ch=>{
+      gch.innerHTML += `<option value="${ch.name}">${ch.display_name} (${ch.name})</option>`;
+    });
+    if(channels.length){
+      currentChannel = channels[0].name;
+      gch.value = currentChannel;
+      updateGuide(2);
+    }
+  }
+  // 如果当前是pipeline tab，同步频道选择器
   const pch = $('pipelineChannel');
-  gch.innerHTML = '<option value="">选择频道...</option>';
-  pch.innerHTML = '';
-  channels.forEach(ch=>{
-    gch.innerHTML += `<option value="${ch.name}">${ch.display_name} (${ch.name})</option>`;
-    pch.innerHTML += `<option value="${ch.name}">${ch.display_name}</option>`;
-  });
-  if(channels.length){
-    currentChannel = channels[0].name;
-    gch.value = currentChannel;
-    pch.value = currentChannel;
-    updateGuide(2); // 频道已选，进入步骤2
+  if(pch){
+    pch.innerHTML = '';
+    channels.forEach(ch=>{
+      pch.innerHTML += `<option value="${ch.name}">${ch.display_name}</option>`;
+    });
+    if(currentChannel) pch.value = currentChannel;
   }
 }
 function onChannelChange(){
   currentChannel = $('globalChannel').value;
-  $('pipelineChannel').value = currentChannel;
+  // 同步pipeline频道选择器（如果存在）
+  const pch = $('pipelineChannel');
+  if(pch) pch.value = currentChannel;
   if(currentChannel) updateGuide(2);
   else updateGuide(1);
   loadDashboard();
 }
-function syncPipelineChannel(){
-  $('pipelineChannel').value = currentChannel;
+function initPipeline(){
+  // 同步频道选择器
+  const pch = $('pipelineChannel');
+  if(pch && currentChannel) pch.value = currentChannel;
 }
 
 /* ════════════════ Dashboard ════════════════ */
@@ -150,7 +150,7 @@ async function loadDashboard(){
       api('/channels/'+currentChannel+'/stats'),
       api('/channels/'+currentChannel+'/config')
     ]);
-    // 状态卡片（不可点击，无手型）
+    // 状态卡片
     const statusEmojis = {pending:'⏳',scripting:'📝',producing:'🎬',scheduled:'📅',published:'✅',archived:'📦'};
     const statusColors = {pending:'#F59E0B',scripting:'#6366F1',producing:'#3B82F6',scheduled:'#A855F7',published:'#22C55E',archived:'#64748B'};
     let cardsHtml = '';
@@ -178,7 +178,7 @@ async function loadDashboard(){
         <div><span style="color:var(--text-dim)">TTS：</span>${tts.provider||'-'} / ${tts.voice_id||'-'}</div>
       </div>`;
 
-    // 热门选题（可点击行，使用 .clickable 类）
+    // 热门选题
     if(stats.top_pending.length){
       $('topPending').innerHTML = '<table><thead><tr><th>ID</th><th>选题</th><th>潜力</th></tr></thead><tbody>'+
         stats.top_pending.map(t=>`<tr class="clickable" onclick="$('detailTopicId').value='${t.id}';switchTab('topics');showTopicDetail()">
@@ -203,7 +203,6 @@ async function loadTopics(){
       $('topicsBody').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">暂无选题</td></tr>';
       return;
     }
-    // 可点击行使用 .clickable 类
     $('topicsBody').innerHTML = topics.map(t=>{
       const v = t.estimated_virality||0;
       const vColor = v>=8?'var(--green)':v>=6?'var(--yellow)':'var(--red)';
@@ -216,7 +215,6 @@ async function loadTopics(){
         <td style="color:var(--text-dim)">${t.created_at||''}</td>
       </tr>`;
     }).join('');
-    // 有选题说明步骤2已完成
     if(guideStep < 3) updateGuide(3);
   } catch(e){ toast('加载选题失败：'+e.message,'error'); }
 }
@@ -238,7 +236,7 @@ async function generateTopics(){
       $('topicLog').textContent += `  ${i+1}. [${v}/10] ${t.topic} — ${t.category||''}\n`;
     });
     toast(`成功生成 ${result.count} 个选题！`,'success');
-    updateGuide(3); // 选题已生成，进入步骤3
+    updateGuide(3);
     loadTopics();
   } catch(e){
     $('topicLog').textContent += `❌ ${e.message}\n`;
@@ -297,7 +295,6 @@ function highlightStep(step){
     currentStepNum = num;
     const card = document.querySelector(`.step-card[data-step="${num}"]`);
     if(card) card.classList.add('active-step');
-    // 已完成的步骤标记绿色
     for(let i=1;i<num;i++){
       const prev = document.querySelector(`.step-card[data-step="${i}"]`);
       if(prev) prev.classList.add('done-step');
@@ -310,20 +307,26 @@ function clearStepHighlight(){
 }
 function appendLog(text){
   const box = $('pipelineLog');
+  if(!box) return;
   if(box.textContent==='等待操作...') box.textContent='';
   box.textContent += text + '\n';
   box.scrollTop = box.scrollHeight;
 }
 function clearLog(){
-  $('pipelineLog').textContent = '等待操作...';
+  const box = $('pipelineLog');
+  if(box) box.textContent = '等待操作...';
 }
 
 function startSSE(url, body){
   if(isRunning){ toast('有操作正在执行，请等待完成','warning'); return; }
   isRunning = true;
-  $('statusDot').style.background = 'var(--yellow)';
-  $('statusDot').style.boxShadow = '0 0 8px var(--yellow)';
-  $('btnFullPipeline').disabled = true;
+  const statusDot = $('statusDot');
+  if(statusDot){
+    statusDot.style.background = 'var(--yellow)';
+    statusDot.style.boxShadow = '0 0 8px var(--yellow)';
+  }
+  const btnFull = $('btnFullPipeline');
+  if(btnFull) btnFull.disabled = true;
 
   fetch(url, {
     method:'POST',
@@ -338,9 +341,8 @@ function startSSE(url, body){
       reader.read().then(({done,value})=>{
         if(done){ finishSSE(); return; }
         buffer += decoder.decode(value, {stream:true});
-        // 解析 SSE 事件
         const parts = buffer.split('\n\n');
-        buffer = parts.pop(); // 保留不完整的部分
+        buffer = parts.pop();
         for(const part of parts){
           let eventType='', dataStr='';
           for(const line of part.split('\n')){
@@ -360,12 +362,11 @@ function startSSE(url, body){
             } else if(eventType==='done'){
               if(data.success){
                 toast('步骤执行完成 ✓','success');
-                // 标记当前步骤完成
                 if(currentStepNum){
                   const card = document.querySelector(`.step-card[data-step="${currentStepNum}"]`);
                   if(card){ card.classList.remove('active-step'); card.classList.add('done-step'); }
                 }
-                updateGuide(4); // 执行完成，进入步骤4
+                updateGuide(4);
               }
             }
           } catch(e){ /* ignore parse errors */ }
@@ -382,9 +383,13 @@ function startSSE(url, body){
 
 function finishSSE(){
   isRunning = false;
-  $('statusDot').style.background = 'var(--green)';
-  $('statusDot').style.boxShadow = '0 0 8px var(--green)';
-  $('btnFullPipeline').disabled = false;
+  const statusDot = $('statusDot');
+  if(statusDot){
+    statusDot.style.background = 'var(--green)';
+    statusDot.style.boxShadow = '0 0 8px var(--green)';
+  }
+  const btnFull = $('btnFullPipeline');
+  if(btnFull) btnFull.disabled = false;
   setTimeout(clearStepHighlight, 2000);
 }
 
@@ -413,17 +418,270 @@ function runFullPipeline(){
   });
 }
 
+/* ════════════════ 设置 ════════════════ */
+let settingsData = null;
+
+async function loadSettings(){
+  try{
+    settingsData = await api('/settings');
+    fillSettingsForm(settingsData);
+    // 加载 YouTube 授权状态
+    if(currentChannel) loadYoutubeStatus();
+  } catch(e){
+    toast('加载设置失败：'+e.message,'error');
+  }
+}
+
+function fillSettingsForm(data){
+  if(!data) return;
+  // LLM
+  const llm = data.llm || {};
+  $('llmProvider').value = llm.provider || 'anthropic';
+  $('llmAnthropicKey').value = llm.anthropic_api_key || '';
+  $('llmOpenAIKey').value = llm.openai_api_key || '';
+  $('llmOpenAIBaseUrl').value = llm.openai_base_url || '';
+  $('llmDeepSeekKey').value = llm.deepseek_api_key || '';
+  $('llmDeepSeekBaseUrl').value = llm.deepseek_base_url || '';
+  $('llmGoogleKey').value = llm.google_api_key || '';
+  $('llmModel').value = llm.model || '';
+  onLLMProviderChange();
+
+  // TTS
+  const tts = data.tts || {};
+  $('ttsProvider').value = tts.provider || 'elevenlabs';
+  $('ttsElevenLabsKey').value = tts.elevenlabs_api_key || '';
+  $('ttsOpenAIKey').value = tts.openai_tts_key || '';
+  $('ttsAzureKey').value = tts.azure_speech_key || '';
+  $('ttsAzureRegion').value = tts.azure_speech_region || 'eastasia';
+  $('ttsVoiceId').value = tts.voice_id || '';
+  $('ttsSpeed').value = tts.speed || '1.0';
+  onTTSProviderChange();
+
+  // 素材
+  const footage = data.footage || {};
+  $('footagePexelsKey').value = footage.pexels_api_key || '';
+  $('footagePixabayKey').value = footage.pixabay_api_key || '';
+
+  // YouTube
+  const yt = data.youtube || {};
+  const btnAuth = $('btnYoutubeAuth');
+  if(btnAuth) btnAuth.disabled = !yt.credentials_uploaded;
+}
+
+function onLLMProviderChange(){
+  const provider = $('llmProvider').value;
+  // 显示/隐藏对应的配置区域
+  const groups = {
+    anthropic: $('llmAnthropicGroup'),
+    openai: $('llmOpenAIGroup'),
+    deepseek: $('llmDeepSeekGroup'),
+    google: $('llmGoogleGroup'),
+  };
+  Object.values(groups).forEach(g=>{ if(g) g.style.display='none'; });
+  if(groups[provider]) groups[provider].style.display='block';
+
+  // 更新提示
+  const hints = {
+    anthropic: '使用 Claude 系列，从 console.anthropic.com 获取 API Key',
+    openai: '使用 GPT 系列，也支持兼容 OpenAI 接口的代理服务',
+    deepseek: '使用 DeepSeek 系列，性价比较高，支持中文优化',
+    google: '使用 Gemini 系列，有免费额度',
+  };
+  $('llmProviderHint').textContent = hints[provider] || '';
+
+  // 更新模型提示
+  const modelHints = {
+    anthropic: '如 claude-opus-4-6 / claude-sonnet-4-20250514',
+    openai: '如 gpt-4o / gpt-4o-mini',
+    deepseek: '如 deepseek-chat / deepseek-reasoner',
+    google: '如 gemini-2.0-flash / gemini-2.5-pro',
+  };
+  $('llmModelHint').textContent = modelHints[provider] || '';
+}
+
+function onTTSProviderChange(){
+  const provider = $('ttsProvider').value;
+  const groups = {
+    elevenlabs: $('ttsElevenLabsGroup'),
+    openai: $('ttsOpenAIGroup'),
+    azure: $('ttsAzureGroup'),
+  };
+  Object.values(groups).forEach(g=>{ if(g) g.style.display='none'; });
+  if(groups[provider]) groups[provider].style.display='block';
+}
+
+function toggleSection(id){
+  const el = $(id);
+  const toggle = $(id+'Toggle');
+  if(!el) return;
+  if(el.style.display==='none'){
+    el.style.display='block';
+    if(toggle) toggle.textContent='▼';
+  } else {
+    el.style.display='none';
+    if(toggle) toggle.textContent='▶';
+  }
+}
+
+async function saveSettings(section){
+  const btn = event.target;
+  btn.disabled = true;
+  const origText = btn.textContent;
+  btn.textContent = '⏳ 保存中...';
+
+  let data = {};
+
+  if(section==='llm'){
+    data = {
+      provider: $('llmProvider').value,
+      anthropic_api_key: $('llmAnthropicKey').value,
+      openai_api_key: $('llmOpenAIKey').value,
+      openai_base_url: $('llmOpenAIBaseUrl').value,
+      deepseek_api_key: $('llmDeepSeekKey').value,
+      deepseek_base_url: $('llmDeepSeekBaseUrl').value,
+      google_api_key: $('llmGoogleKey').value,
+      model: $('llmModel').value,
+    };
+  } else if(section==='tts'){
+    data = {
+      provider: $('ttsProvider').value,
+      elevenlabs_api_key: $('ttsElevenLabsKey').value,
+      openai_tts_key: $('ttsOpenAIKey').value,
+      azure_speech_key: $('ttsAzureKey').value,
+      azure_speech_region: $('ttsAzureRegion').value,
+      voice_id: $('ttsVoiceId').value,
+      speed: parseFloat($('ttsSpeed').value) || 1.0,
+    };
+  } else if(section==='footage'){
+    data = {
+      pexels_api_key: $('footagePexelsKey').value,
+      pixabay_api_key: $('footagePixabayKey').value,
+    };
+  }
+
+  try{
+    await api('/settings', {
+      method:'PUT',
+      body:JSON.stringify({section, data})
+    });
+    toast('配置已保存 ✓','success');
+    // 刷新显示（重新加载以获取脱敏后的值）
+    await loadSettings();
+  } catch(e){
+    toast('保存失败：'+e.message,'error');
+  }
+
+  btn.disabled = false;
+  btn.textContent = origText;
+}
+
+async function uploadCredentials(){
+  if(!currentChannel){ toast('请先选择频道','warning'); return; }
+  const content = $('youtubeCredentialsJson').value.trim();
+  if(!content){ toast('请粘贴 credentials.json 的内容','warning'); return; }
+
+  // 验证 JSON 格式
+  try{ JSON.parse(content); }catch(e){ toast('不是合法的 JSON 格式','error'); return; }
+
+  try{
+    await api('/youtube/credentials/'+currentChannel, {
+      method:'POST',
+      body:JSON.stringify({content})
+    });
+    toast('credentials.json 已上传 ✓','success');
+    $('youtubeCredentialsJson').value = '';
+    loadYoutubeStatus();
+  } catch(e){
+    toast('上传失败：'+e.message,'error');
+  }
+}
+
+async function startYoutubeAuth(){
+  if(!currentChannel){ toast('请先选择频道','warning'); return; }
+  try{
+    const result = await api('/youtube/auth/'+currentChannel);
+    // 在新窗口中打开授权页面
+    const authWindow = window.open(result.auth_url, 'youtube-auth', 'width=600,height=700');
+    // 轮询检查授权状态
+    toast('已打开授权页面，请在弹出窗口中完成授权','success');
+    pollYoutubeAuth();
+  } catch(e){
+    toast('启动授权失败：'+e.message,'error');
+  }
+}
+
+async function pollYoutubeAuth(){
+  let attempts = 0;
+  const maxAttempts = 60; // 最多等5分钟
+  const interval = setInterval(async()=>{
+    attempts++;
+    if(attempts > maxAttempts){
+      clearInterval(interval);
+      return;
+    }
+    try{
+      const status = await api('/youtube/status/'+currentChannel);
+      if(status.token_valid){
+        clearInterval(interval);
+        toast('YouTube 频道授权成功！ ✓','success');
+        loadYoutubeStatus();
+      }
+    }catch(e){}
+  }, 5000);
+}
+
+async function loadYoutubeStatus(){
+  if(!currentChannel) return;
+  const statusEl = $('youtubeAuthStatus');
+  const btnAuth = $('btnYoutubeAuth');
+  const channelInfo = $('youtubeChannelInfo');
+
+  if(!statusEl) return;
+
+  try{
+    const status = await api('/youtube/status/'+currentChannel);
+    let html = '';
+    if(status.credentials_uploaded){
+      html += '<div style="color:var(--green)">✅ credentials.json 已上传</div>';
+    } else {
+      html += '<div style="color:var(--red)">❌ 未上传 credentials.json</div>';
+    }
+
+    if(status.token_valid){
+      html += '<div style="color:var(--green)">✅ OAuth2 授权有效</div>';
+      if(status.channel_id){
+        html += `<div style="margin-top:4px;color:var(--text-dim)">频道 ID: ${status.channel_id}</div>`;
+        if(channelInfo){
+          channelInfo.style.display = 'block';
+          channelInfo.innerHTML = `<strong style="color:var(--green)">✅ 已授权</strong> — 频道 ID: ${status.channel_id}`;
+        }
+      }
+    } else if(status.token_exists && status.token_expired){
+      html += '<div style="color:var(--yellow)">⚠️ Token 已过期，请重新授权</div>';
+    } else {
+      html += '<div style="color:var(--text-dim)">⏳ 尚未授权，请先上传凭据后点击授权按钮</div>';
+    }
+
+    statusEl.innerHTML = html;
+    if(btnAuth) btnAuth.disabled = !status.credentials_uploaded;
+  }catch(e){
+    statusEl.innerHTML = '<div style="color:var(--red)">❌ 获取状态失败</div>';
+  }
+}
+
 /* ════════════════ 初始化 ════════════════ */
 (function init(){
-  // Show loading overlay
+  // Loading overlay
   document.body.insertAdjacentHTML('beforeend', '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px"><div class="spinner" style="width:40px;height:40px;border-width:3px"></div><div style="color:var(--text-dim);font-size:14px">正在连接服务器...</div></div>');
   
-  loadAllComponents()
+  // 先加载导航和Tab按钮，再加载频道数据，最后加载默认tab内容
+  loadComponent('nav-container', '/components/nav.html')
+    .then(() => loadComponent('tabnav-container', '/components/tabnav.html'))
     .then(() => loadChannels())
+    .then(() => switchTab('dashboard'))
     .then(() => {
       const loader = document.getElementById('appLoader');
       if (loader) loader.remove();
-      loadDashboard();
     })
     .catch(err => {
       const loader = document.getElementById('appLoader');

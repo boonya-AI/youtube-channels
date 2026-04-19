@@ -1,0 +1,203 @@
+<div class="tab-content layout">
+  <div style="margin-top:20px">
+    <h2 style="font-size:22px;font-weight:700;margin-bottom:24px">⚙️ 系统设置</h2>
+
+    <!-- 配置分区导航 -->
+    <div class="settings-sections">
+
+      <!-- ═══ AI 大模型 ═══ -->
+      <div class="glass glass-glow settings-section">
+        <div class="settings-section-header" onclick="toggleSection('llmSection')">
+          <span class="settings-section-icon">🤖</span>
+          <div>
+            <div class="settings-section-title">AI 大模型</div>
+            <div class="settings-section-desc">选题生成、脚本写作使用的语言模型</div>
+          </div>
+          <span class="settings-section-toggle" id="llmSectionToggle">▼</span>
+        </div>
+        <div class="settings-section-body" id="llmSection">
+          <div class="settings-form">
+            <div class="form-group">
+              <label>模型提供商</label>
+              <select id="llmProvider" onchange="onLLMProviderChange()">
+                <option value="anthropic">Anthropic (Claude)</option>
+                <option value="openai">OpenAI (GPT)</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="google">Google (Gemini)</option>
+              </select>
+              <div class="form-hint" id="llmProviderHint">选择你使用的 AI 模型提供商，不同提供商需要不同的 API Key</div>
+            </div>
+
+            <div class="form-group" id="llmAnthropicGroup">
+              <label>Anthropic API Key</label>
+              <input type="text" id="llmAnthropicKey" placeholder="sk-ant-api03-...">
+              <div class="form-hint">从 <a href="https://console.anthropic.com/" target="_blank">console.anthropic.com</a> 获取</div>
+            </div>
+
+            <div class="form-group" id="llmOpenAIGroup">
+              <label>OpenAI API Key</label>
+              <input type="text" id="llmOpenAIKey" placeholder="sk-...">
+              <div class="form-hint">从 <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a> 获取</div>
+              <label style="margin-top:10px">OpenAI Base URL <span class="form-optional">（可选，用于代理/兼容接口）</span></label>
+              <input type="text" id="llmOpenAIBaseUrl" placeholder="https://api.openai.com/v1">
+            </div>
+
+            <div class="form-group" id="llmDeepSeekGroup">
+              <label>DeepSeek API Key</label>
+              <input type="text" id="llmDeepSeekKey" placeholder="sk-...">
+              <div class="form-hint">从 <a href="https://platform.deepseek.com/" target="_blank">platform.deepseek.com</a> 获取</div>
+              <label style="margin-top:10px">DeepSeek Base URL <span class="form-optional">（可选）</span></label>
+              <input type="text" id="llmDeepSeekBaseUrl" placeholder="https://api.deepseek.com">
+            </div>
+
+            <div class="form-group" id="llmGoogleGroup">
+              <label>Google API Key</label>
+              <input type="text" id="llmGoogleKey" placeholder="AIza...">
+              <div class="form-hint">从 <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a> 获取</div>
+            </div>
+
+            <div class="form-group">
+              <label>模型名称</label>
+              <input type="text" id="llmModel" placeholder="如 claude-opus-4-6 / gpt-4o / deepseek-chat / gemini-2.0-flash">
+              <div class="form-hint" id="llmModelHint">填入具体的模型名称，切换提供商后建议更新</div>
+            </div>
+
+            <button class="btn btn-primary" onclick="saveSettings('llm')">💾 保存大模型配置</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ TTS 语音 ═══ -->
+      <div class="glass glass-glow settings-section">
+        <div class="settings-section-header" onclick="toggleSection('ttsSection')">
+          <span class="settings-section-icon">🎙️</span>
+          <div>
+            <div class="settings-section-title">TTS 语音合成</div>
+            <div class="settings-section-desc">配音合成的语音服务提供商</div>
+          </div>
+          <span class="settings-section-toggle" id="ttsSectionToggle">▼</span>
+        </div>
+        <div class="settings-section-body" id="ttsSection">
+          <div class="settings-form">
+            <div class="form-group">
+              <label>TTS 提供商</label>
+              <select id="ttsProvider" onchange="onTTSProviderChange()">
+                <option value="elevenlabs">ElevenLabs（推荐，音质最好）</option>
+                <option value="openai">OpenAI TTS</option>
+                <option value="azure">Azure 语音服务</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="ttsElevenLabsGroup">
+              <label>ElevenLabs API Key</label>
+              <input type="text" id="ttsElevenLabsKey" placeholder="...">
+              <div class="form-hint">从 <a href="https://elevenlabs.io/" target="_blank">elevenlabs.io</a> 获取，选择支持中文的 Voice</div>
+            </div>
+
+            <div class="form-group" id="ttsOpenAIGroup">
+              <label>OpenAI TTS API Key</label>
+              <input type="text" id="ttsOpenAIKey" placeholder="sk-...">
+              <div class="form-hint">如与上方 OpenAI Key 相同可留空，会自动使用</div>
+            </div>
+
+            <div class="form-group" id="ttsAzureGroup">
+              <label>Azure 语音服务 Key</label>
+              <input type="text" id="ttsAzureKey" placeholder="...">
+              <label style="margin-top:10px">Azure 区域</label>
+              <input type="text" id="ttsAzureRegion" placeholder="eastasia">
+              <div class="form-hint">从 <a href="https://portal.azure.com/" target="_blank">Azure Portal</a> 获取</div>
+            </div>
+
+            <div class="form-group">
+              <label>Voice ID</label>
+              <input type="text" id="ttsVoiceId" placeholder="如：nova / zh-TW-HsiaoChenNeural">
+              <div class="form-hint" id="ttsVoiceHint">ElevenLabs: 从网站获取声音ID；OpenAI: nova/alloy/echo/fable/onyx/shimmer；Azure: zh-TW-HsiaoChenNeural</div>
+            </div>
+
+            <div class="form-group">
+              <label>语速</label>
+              <input type="text" id="ttsSpeed" placeholder="1.0" style="width:100px">
+            </div>
+
+            <button class="btn btn-primary" onclick="saveSettings('tts')">💾 保存 TTS 配置</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ 素材 API ═══ -->
+      <div class="glass glass-glow settings-section">
+        <div class="settings-section-header" onclick="toggleSection('footageSection')">
+          <span class="settings-section-icon">🎬</span>
+          <div>
+            <div class="settings-section-title">视频素材</div>
+            <div class="settings-section-desc">免版权视频素材 API</div>
+          </div>
+          <span class="settings-section-toggle" id="footageSectionToggle">▼</span>
+        </div>
+        <div class="settings-section-body" id="footageSection">
+          <div class="settings-form">
+            <div class="form-group">
+              <label>Pexels API Key <span class="form-optional">（免费）</span></label>
+              <input type="text" id="footagePexelsKey" placeholder="...">
+              <div class="form-hint">从 <a href="https://www.pexels.com/api/" target="_blank">pexels.com/api</a> 免费申请</div>
+            </div>
+
+            <div class="form-group">
+              <label>Pixabay API Key <span class="form-optional">（免费）</span></label>
+              <input type="text" id="footagePixabayKey" placeholder="...">
+              <div class="form-hint">从 <a href="https://pixabay.com/api/docs/" target="_blank">pixabay.com/api/docs</a> 免费申请</div>
+            </div>
+
+            <div class="form-hint" style="margin-bottom:16px">💡 至少配置一个素材 API，否则视频将使用纯色背景。也支持放入本地素材到 <code>shared/stock_footage/</code></div>
+
+            <button class="btn btn-primary" onclick="saveSettings('footage')">💾 保存素材配置</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ YouTube 授权 ═══ -->
+      <div class="glass glass-glow settings-section">
+        <div class="settings-section-header" onclick="toggleSection('youtubeSection')">
+          <span class="settings-section-icon">📺</span>
+          <div>
+            <div class="settings-section-title">YouTube 频道授权</div>
+            <div class="settings-section-desc">上传视频到 YouTube 需要的 OAuth2 授权</div>
+          </div>
+          <span class="settings-section-toggle" id="youtubeSectionToggle">▼</span>
+        </div>
+        <div class="settings-section-body" id="youtubeSection">
+          <div class="settings-form">
+            <div class="form-group">
+              <label>当前授权状态</label>
+              <div id="youtubeAuthStatus" style="padding:12px;background:var(--bg);border-radius:8px;font-size:14px">
+                <span class="spinner" style="width:14px;height:14px;border-width:2px;vertical-align:middle"></span> 加载中...
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>上传 OAuth2 凭据文件 (credentials.json)</label>
+              <div class="form-hint" style="margin-bottom:8px">
+                1. 访问 <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a><br>
+                2. 创建项目 → 启用 YouTube Data API v3<br>
+                3. 创建凭据 → OAuth 客户端 ID → 桌面应用程序<br>
+                4. 下载 JSON 文件，将内容粘贴到下方
+              </div>
+              <textarea id="youtubeCredentialsJson" rows="6" placeholder='{"installed":{"client_id":"...","project_id":"...","auth_uri":"...","token_uri":"...","auth_provider_x509_cert_url":"...","client_secret":"..."}}'></textarea>
+              <button class="btn btn-secondary" style="margin-top:8px" onclick="uploadCredentials()">📤 上传凭据</button>
+            </div>
+
+            <div class="form-group">
+              <label>YouTube 频道授权</label>
+              <div class="form-hint" style="margin-bottom:8px">上传 credentials.json 后，点击按钮在浏览器中完成 Google 账号授权</div>
+              <button class="btn btn-success" id="btnYoutubeAuth" onclick="startYoutubeAuth()" disabled>🔑 授权 YouTube 频道</button>
+            </div>
+
+            <div id="youtubeChannelInfo" style="display:none;padding:12px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);border-radius:8px;margin-top:12px">
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>

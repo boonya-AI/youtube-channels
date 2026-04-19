@@ -7,4 +7,84 @@
         <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">频道</label>
         <select id="pipelineChannel" style="min-width:180px"></select>
       </div>
-      
+      <div>
+        <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">选题ID</label>
+        <input type="text" id="pipelineTopicId" placeholder="如：001" style="width:120px;font-family:monospace">
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:16px">
+        <input type="checkbox" id="pipelineSchedule">
+        <label for="pipelineSchedule" style="font-size:13px">定时发布（schedule）</label>
+      </div>
+      <div style="flex:1"></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="status-dot" id="statusDot"></div>
+        <span style="font-size:13px;color:var(--text-dim)" id="statusText">就绪</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 步骤卡片 -->
+  <div class="steps-grid">
+    <div class="step-card glass" data-step="1">
+      <div style="font-size:32px;margin-bottom:6px">🎯</div>
+      <div style="font-weight:600;margin-bottom:4px">选题</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_topics.py</div>
+      <button class="btn btn-secondary" onclick="runStep('topics')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="2">
+      <div style="font-size:32px;margin-bottom:6px">📝</div>
+      <div style="font-weight:600;margin-bottom:4px">脚本</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_script.py</div>
+      <button class="btn btn-secondary" onclick="runStep('script')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="3">
+      <div style="font-size:32px;margin-bottom:6px">🔊</div>
+      <div style="font-weight:600;margin-bottom:4px">音频</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">synthesize_audio.py</div>
+      <button class="btn btn-secondary" onclick="runStep('audio')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="4">
+      <div style="font-size:32px;margin-bottom:6px">🎬</div>
+      <div style="font-weight:600;margin-bottom:4px">视频</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">compose_video.py</div>
+      <button class="btn btn-secondary" onclick="runStep('video')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="5">
+      <div style="font-size:32px;margin-bottom:6px">📤</div>
+      <div style="font-weight:600;margin-bottom:4px">上传</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">upload.py</div>
+      <button class="btn btn-secondary" onclick="runStep('upload')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="6">
+      <div style="font-size:32px;margin-bottom:6px">📊</div>
+      <div style="font-weight:600;margin-bottom:4px">分析</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">analytics.py</div>
+      <button class="btn btn-secondary" onclick="runStep('analytics')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+  </div>
+
+  <!-- 控制区 -->
+  <div class="glass" style="padding:20px;margin-bottom:20px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <button id="btnFullPipeline" class="btn btn-primary" onclick="runFullPipeline()">
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          🚀 执行全流程（选题→分析）
+        </span>
+      </button>
+      <button class="btn btn-secondary" onclick="clearLog()">🗑️ 清空日志</button>
+      <div style="flex:1"></div>
+      <div style="font-size:13px;color:var(--text-dim)">
+        当前步骤：<span id="currentStepName">-</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日志区 -->
+  <div class="glass" style="padding:0;overflow:hidden">
+    <div style="padding:16px 20px;border-bottom:1px solid rgba(45,45,74,0.3);display:flex;align-items:center">
+      <div style="font-weight:600;flex:1">执行日志</div>
+      <div style="font-size:12px;color:var(--text-dim);font-family:monospace">实时流式输出</div>
+    </div>
+    <pre id="pipelineLog" style="margin:0;padding:20px;max-height:400px;overflow:auto;font-family:'Consolas','Monaco',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:var(--text);background:transparent">等待操作...</pre>
+  </div>
+</div>

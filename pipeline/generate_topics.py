@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 选题生成器 - 使用 Claude API 批量生成 YouTube 视频选题
 用法: python pipeline/generate_topics.py --channel science-life --count 30
@@ -10,7 +12,6 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import anthropic
 import yaml
 from dotenv import load_dotenv
 from rich.console import Console
@@ -33,12 +34,9 @@ def load_config(channel: str) -> dict:
 
 
 def load_existing_topics(channel: str) -> list[str]:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        topics_path = ROOT / "template" / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    return [t["topic"] for t in (data.get("topics") or [])]
+    """从数据库获取已有选题标题（用于去重）"""
+    from db import get_db
+    return get_db().get_existing_topic_names(channel)
 
 
 def load_prompt_template() -> str:
@@ -67,71 +65,41 @@ def generate_topics(channel: str, count: int) -> list[dict]:
         count=count,
     )
 
-    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+    # 使用 LLM Provider 抽象层（支持多模型）
+    from llm_provider import get_llm_provider
+    provider = get_llm_provider(config)
 
     console.print(f"[cyan]正在为频道 [bold]{channel}[/bold] 生成 {count} 个选题...[/cyan]")
 
-    with client.messages.stream(
-        model=config.get("ai", {}).get("model", "claude-opus-4-6"),
-        max_tokens=8000,
-        messages=[{"role": "user", "content": prompt}],
-        system="你是专业的 YouTube 科普频道选题策划。请严格按 JSON 格式输出，不要有额外文字。",
-    ) as stream:
-        response_text = stream.get_final_message().content[0].text
-
-    # 解析 JSON
-    try:
-        # 提取 JSON 数组部分
-        start = response_text.find("[")
-        end = response_text.rfind("]") + 1
-        topics_data = json.loads(response_text[start:end])
-    except json.JSONDecodeError as e:
-        console.print(f"[red]JSON 解析失败: {e}[/red]")
-        console.print(response_text[:500])
-        sys.exit(1)
+    system_prompt = "你是专业的 YouTube 科普频道选题策划。请严格按 JSON 格式输出，不要有额外文字。"
+    topics_data = provider.chat_json(prompt, system_prompt, config, max_tokens=8000)
 
     return topics_data
 
 
 def save_topics(channel: str, new_topics: list[dict]) -> None:
-    topics_dir = ROOT / "channels" / channel / "topics"
-    topics_dir.mkdir(parents=True, exist_ok=True)
-    topics_path = topics_dir / "topics.yaml"
+    """保存新选题到数据库"""
+    from db import get_db
+    db = get_db()
 
-    # 加载现有选题
-    if topics_path.exists():
-        with open(topics_path, encoding="utf-8") as f:
-            existing_data = yaml.safe_load(f) or {}
-    else:
-        existing_data = {}
-
-    existing_list = existing_data.get("topics") or []
-    next_id = len(existing_list) + 1
-
-    # 转换格式并添加
+    # 为新选题分配 ID
+    next_id = int(db.get_next_topic_id(channel))
     for item in new_topics:
-        topic_entry = {
-            "id": str(next_id).zfill(3),
-            "topic": item.get("topic", ""),
-            "status": "pending",
-            "category": item.get("category", ""),
-            "estimated_virality": item.get("estimated_virality", 5),
-            "hook": item.get("hook", ""),
-            "keywords": item.get("search_keywords", []),
-            "key_points": item.get("key_points", []),
-            "created_at": datetime.now().strftime("%Y-%m-%d"),
-            "published_at": "",
-            "video_id": "",
-            "views": 0,
-        }
-        existing_list.append(topic_entry)
+        item["id"] = str(next_id).zfill(3)
+        item["status"] = "pending"
+        item["category"] = item.get("category", "")
+        item["estimated_virality"] = item.get("estimated_virality", 5)
+        item["hook"] = item.get("hook", "")
+        item["keywords"] = item.get("search_keywords", [])
+        item["key_points"] = item.get("key_points", [])
+        item["created_at"] = datetime.now().strftime("%Y-%m-%d")
+        item["published_at"] = ""
+        item["video_id"] = ""
+        item["views"] = 0
         next_id += 1
 
-    existing_data["topics"] = existing_list
-    with open(topics_path, "w", encoding="utf-8") as f:
-        yaml.dump(existing_data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
-
-    console.print(f"[green]已保存到: {topics_path}[/green]")
+    inserted = db.add_topics(channel, new_topics)
+    console.print(f"[green]已保存 {inserted} 个新选题到数据库[/green]")
 
 
 def display_topics(topics: list[dict]) -> None:

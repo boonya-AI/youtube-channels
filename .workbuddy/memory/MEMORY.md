@@ -26,6 +26,21 @@ generate_topics.py → generate_script.py → synthesize_audio.py
 （run_daily.py 统一编排）
 ```
 
+### LLM 多模型支持（2026-04-18 新增）
+- 抽象层：`pipeline/llm_provider.py`
+- 支持 4 种 Provider：anthropic / openai / deepseek / google
+- 通过环境变量 `LLM_PROVIDER` 切换（默认 anthropic）
+- 各 Provider 需要对应的环境变量：ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY / GOOGLE_API_KEY
+- generate_topics.py 和 generate_script.py 已改用 llm_provider，不再直接 import anthropic
+- OpenAI 兼容接口支持自定义 base_url（OPENAI_BASE_URL / DEEPSEEK_BASE_URL）
+
+### 配置管理（2026-04-18 新增）
+- Web 端「设置」Tab 提供 4 个配置分区：AI 大模型 / TTS 语音 / 视频素材 / YouTube 授权
+- 配置 API：`GET/PUT /api/settings`
+- API Key 存 .env 文件，TTS 配置存 config.yaml
+- YouTube OAuth Web 流程：`/api/youtube/auth/{channel}` → `/api/youtube/callback`
+- 合并了 upload 和 analytics 的 OAuth Scopes（upload + readonly + analytics.readonly）
+
 ### 关键约定
 - ROOT = Path(__file__).parent.parent
 - 频道目录：channels/{channel-name}/

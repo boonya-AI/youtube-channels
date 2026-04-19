@@ -1,117 +1,88 @@
-# YouTube 频道配置 - 科學的人生
-# 频道定位：繁体中文科学科普，面向台湾及华语圈观众
-
 channel:
-  name: "科學的人生"
-  handle: "@science-life-tw"
-  language: "zh-TW"
-  niche: "science-life"
-
-  # YouTube API 凭据
-  # 请从 Google Cloud Console 下载 OAuth2 客户端凭据文件
-  # 保存为 channels/science-life/credentials.json
-  credentials_file: "credentials.json"
-  channel_id: ""    # 首次运行 upload.py 后自动填入
-
-# 内容策略
+  name: 科學的人生
+  handle: '@science-life-tw'
+  language: zh-TW
+  niche: science-life
+  credentials_file: credentials.json
+  channel_id: ''
 content:
-  upload_frequency: "daily"    # 每日发布
-  upload_time: "08:00"
-  timezone: "Asia/Taipei"
-
-  video_format: "landscape"    # 横版 16:9
+  upload_frequency: daily
+  upload_time: 08:00
+  timezone: Asia/Taipei
+  video_format: landscape
   target_duration_min: 5
   target_duration_shorts: 60
-
   script_style:
-    tone: "curious_scientific"
+    tone: curious_scientific
     opening_hook: true
     cta_at_end: true
     word_count_per_minute: 180
-
-# AI 生成配置
 ai:
-  model: "claude-opus-4-6"
+  model: deepseek
   topics_per_batch: 30
-
   topic_preferences:
-    - "日常現象的科學原理"
-    - "人體與健康的冷知識"
-    - "心理學實驗結論"
-    - "歷史上的科學發現"
-    - "食物與營養的真相"
-    - "動物行為的科學解釋"
-    - "進化論中的驚人事實"
-
+  - 日常現象的科學原理
+  - 人體與健康的冷知識
+  - 心理學實驗結論
+  - 歷史上的科學發現
+  - 食物與營養的真相
+  - 動物行為的科學解釋
+  - 進化論中的驚人事實
   topic_blacklist:
-    - "政治相關"
-    - "宗教信仰"
-    - "爭議性社會議題"
-    - "醫療建議"
-
-# 语音合成
-# provider 可选: elevenlabs / openai / azure
-# 对应环境变量: ELEVENLABS_API_KEY / OPENAI_API_KEY / AZURE_SPEECH_KEY
+  - 政治相關
+  - 宗教信仰
+  - 爭議性社會議題
+  - 醫療建議
 tts:
-  provider: "elevenlabs"
-  # ElevenLabs: 从 elevenlabs.io 获取繁体中文声音ID
-  # OpenAI: 可用 nova / alloy / echo / fable / onyx / shimmer
-  # Azure: 可用 zh-TW-HsiaoChenNeural / zh-TW-YunJheNeural
-  voice_id: ""
-  speed: 1.0
+  provider: elevenlabs
+  voice_id: ''
+  speed: 1
   pitch: 0
-
-# 视频制作
 video:
-  resolution: "1920x1080"
+  resolution: 1920x1080
   fps: 30
-
   subtitles:
     enabled: true
-    font: "NotoSansCJK-Bold"
+    font: NotoSansCJK-Bold
     font_size: 52
-    color: "#FFFFFF"
-    outline_color: "#000000"
-    position: "bottom"
-
+    color: '#FFFFFF'
+    outline_color: '#000000'
+    position: bottom
   footage_sources:
-    - type: "pexels"
-      api_key_env: "PEXELS_API_KEY"
-    - type: "pixabay"
-      api_key_env: "PIXABAY_API_KEY"
-    - type: "local"
-      path: "../../shared/stock_footage"
-
+  - type: pexels
+    api_key_env: PEXELS_API_KEY
+  - type: pixabay
+    api_key_env: PIXABAY_API_KEY
+  - type: local
+    path: ../../shared/stock_footage
   bgm:
     enabled: true
     volume: 0.08
-    source: "../../shared/music"
-
-# SEO 设置
+    source: ../../shared/music
 seo:
   title_templates:
-    - "為什麼{topic}？科學終於給出答案"
-    - "{topic}的真正原因，99%的人都不知道"
-    - "科學解釋：{topic}背後的真相"
-    - "你以為你懂{topic}？科學家這樣說"
-
+  - 為什麼{topic}？科學終於給出答案
+  - '{topic}的真正原因，99%的人都不知道'
+  - 科學解釋：{topic}背後的真相
+  - 你以為你懂{topic}？科學家這樣說
   default_tags:
-    - "科學"
-    - "科普"
-    - "知識"
-    - "冷知識"
-    - "科學的人生"
-    - "台灣"
-    - "繁體中文"
-
-  description_footer: |
+  - 科學
+  - 科普
+  - 知識
+  - 冷知識
+  - 科學的人生
+  - 台灣
+  - 繁體中文
+  description_footer: '
 
     ─────────────────────
+
     每天一個科學知識，讓生活更有趣 👉 訂閱「科學的人生」
+
     ─────────────────────
 
-# 数据追踪
+    '
 analytics:
   track_daily: true
   alert_viral_threshold: 10000
-  report_day: "monday"
+  report_day: monday

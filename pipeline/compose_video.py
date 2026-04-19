@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 视频合成器 - 将脚本、配音、素材、字幕、BGM 合成为完整视频
 支持 Pexels / Pixabay / 本地素材三路素材源
@@ -39,13 +41,12 @@ def load_config(channel: str) -> dict:
 
 
 def load_topic(channel: str, topic_id: str) -> dict:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            return t
-    raise ValueError(f"选题 ID {topic_id} 不存在")
+    """从数据库获取选题"""
+    from db import get_db
+    topic = get_db().get_topic(channel, topic_id)
+    if not topic:
+        raise ValueError(f"选题 ID {topic_id} 不存在")
+    return topic
 
 
 def load_timeline(channel: str, topic_id: str) -> dict:
@@ -513,15 +514,9 @@ def generate_thumbnail(video_path: Path, thumbnail_path: Path, topic: dict, conf
 # ──────────────────────────── 状态更新 ────────────────────────────
 
 def update_topic_status(channel: str, topic_id: str, new_status: str) -> None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            t["status"] = new_status
-            break
-    with open(topics_path, "w", encoding="utf-8") as f:
-        yaml.dump(data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    """更新选题状态到数据库"""
+    from db import get_db
+    get_db().update_topic_status(channel, topic_id, new_status)
 
 
 # ──────────────────────────── 主流程 ────────────────────────────

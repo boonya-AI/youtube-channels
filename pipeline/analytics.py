@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 数据追踪器 - 每日拉取 YouTube 播放数据，生成周报，检测爆款
 支持多频道、增量追踪、Markdown 周报导出
@@ -35,12 +37,9 @@ def load_config(channel: str) -> dict:
 
 
 def load_topics(channel: str) -> list[dict]:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return []
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    return data.get("topics", [])
+    """从数据库获取选题列表"""
+    from db import get_db
+    return get_db().list_topics(channel)
 
 
 # ──────────────────────────── YouTube API 数据拉取 ────────────────────────────
@@ -151,20 +150,8 @@ def detect_viral_videos(stats: dict[str, dict], config: dict) -> list[dict]:
 
 def update_topics_views(channel: str, stats: dict[str, dict]) -> None:
     """更新选题数据库中的播放量"""
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    if not topics_path.exists():
-        return
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    changed = False
-    for t in data.get("topics", []):
-        vid_id = t.get("video_id", "")
-        if vid_id and vid_id in stats:
-            t["views"] = stats[vid_id]["views"]
-            changed = True
-    if changed:
-        with open(topics_path, "w", encoding="utf-8") as f:
-            yaml.dump(data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    from db import get_db
+    get_db().update_topic_views(channel, stats)
 
 
 # ──────────────────────────── 每日报告 ────────────────────────────

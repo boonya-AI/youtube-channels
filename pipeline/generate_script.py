@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """
 脚本生成器 - 使用 Claude API 为选定选题生成完整视频脚本
 用法: python pipeline/generate_script.py --channel science-life --topic-id 001
@@ -8,7 +10,6 @@ import os
 import sys
 from pathlib import Path
 
-import anthropic
 import yaml
 from dotenv import load_dotenv
 from rich.console import Console
@@ -28,24 +29,18 @@ def load_config(channel: str) -> dict:
 
 
 def load_topic(channel: str, topic_id: str) -> dict:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            return t
-    raise ValueError(f"选题 ID {topic_id} 不存在")
+    """从数据库获取选题"""
+    from db import get_db
+    topic = get_db().get_topic(channel, topic_id)
+    if not topic:
+        raise ValueError(f"选题 ID {topic_id} 不存在")
+    return topic
 
 
 def get_next_pending_topic(channel: str) -> dict | None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    # 按潜力排序，取最高的 pending 选题
-    pending = [t for t in data.get("topics", []) if t["status"] == "pending"]
-    if not pending:
-        return None
-    return max(pending, key=lambda t: t.get("estimated_virality", 0))
+    """获取潜力最高的 pending 选题"""
+    from db import get_db
+    return get_db().get_next_topic_by_status(channel, "pending")
 
 
 def generate_script(channel: str, topic: dict, config: dict) -> str:
@@ -71,22 +66,20 @@ def generate_script(channel: str, topic: dict, config: dict) -> str:
         key_points=key_points_text or "（根据选题自由发挥）",
     )
 
-    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+    # 使用 LLM Provider 抽象层（支持多模型）
+    from llm_provider import get_llm_provider
+    provider = get_llm_provider(config)
 
     console.print(f"[cyan]正在生成脚本：[bold]{topic['topic']}[/bold][/cyan]")
 
-    with console.status("[bold green]Claude 正在写作..."):
-        response = client.messages.create(
-            model=config.get("ai", {}).get("model", "claude-opus-4-6"),
-            max_tokens=12000,
-            messages=[{"role": "user", "content": prompt}],
-            system=(
-                "你是专业的中文（繁体）YouTube 科普频道编剧。"
-                "请用繁体中文撰写，语气轻松自然，适合台湾观众。"
-            ),
+    with console.status("[bold green]AI 正在写作..."):
+        system_prompt = (
+            "你是专业的中文（繁体）YouTube 科普频道编剧。"
+            "请用繁体中文撰写，语气轻松自然，适合台湾观众。"
         )
+        response_text = provider.chat(prompt, system_prompt, config, max_tokens=12000)
 
-    return response.content[0].text
+    return response_text
 
 
 def save_script(channel: str, topic: dict, script_content: str) -> Path:
@@ -110,17 +103,9 @@ def save_script(channel: str, topic: dict, script_content: str) -> Path:
 
 
 def update_topic_status(channel: str, topic_id: str, new_status: str) -> None:
-    topics_path = ROOT / "channels" / channel / "topics" / "topics.yaml"
-    with open(topics_path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-
-    for t in data.get("topics", []):
-        if t["id"] == topic_id.zfill(3):
-            t["status"] = new_status
-            break
-
-    with open(topics_path, "w", encoding="utf-8") as f:
-        yaml.dump(data, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    """更新选题状态到数据库"""
+    from db import get_db
+    get_db().update_topic_status(channel, topic_id, new_status)
 
 
 def main():
