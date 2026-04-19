@@ -1,0 +1,51 @@
+<!-- ════════════════ Tab 1: 总览 ════════════════ -->
+<div id="tab-dashboard" class="tab-content active layout" style="padding:24px">
+  <!-- 操作步骤引导条 -->
+  <div class="guide-bar" id="guideBar">
+    <div class="guide-step active" id="gs1">
+      <div class="guide-node">1</div>
+      <div class="guide-text">
+        <div class="guide-title">选择频道</div>
+        <div class="guide-sub">右上角下拉选择</div>
+      </div>
+    </div>
+    <div class="guide-arrow" id="ga1">›</div>
+    <div class="guide-step" id="gs2">
+      <div class="guide-node">2</div>
+      <div class="guide-text">
+        <div class="guide-title">生成选题</div>
+        <div class="guide-sub">选题管理 → AI 生成</div>
+      </div>
+    </div>
+    <div class="guide-arrow" id="ga2">›</div>
+    <div class="guide-step" id="gs3">
+      <div class="guide-node">3</div>
+      <div class="guide-text">
+        <div class="guide-title">执行流水线</div>
+        <div class="guide-sub">选选题ID → 单步/全流程</div>
+      </div>
+    </div>
+    <div class="guide-arrow" id="ga3">›</div>
+    <div class="guide-step" id="gs4">
+      <div class="guide-node">4</div>
+      <div class="guide-text">
+        <div class="guide-title">查看结果</div>
+        <div class="guide-sub">实时日志 + 数据追踪</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 状态统计卡片 -->
+  <div id="statsCards" class="grid-6"></div>
+  <!-- 频道配置 + 热门选题 -->
+  <div class="grid-2">
+    <div class="glass" style="padding:20px">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">📺 频道配置</h3>
+      <div id="channelConfig" style="color:var(--text-dim);font-size:14px">请先选择频道</div>
+    </div>
+    <div class="glass" style="padding:20px">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">🔥 热门 Pending 选题</h3>
+      <div id="topPending" style="color:var(--text-dim);font-size:14px">请先选择频道</div>
+    </div>
+  </div>
+</div>
