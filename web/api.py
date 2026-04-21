@@ -1114,6 +1114,157 @@ async def api_transcribe_audio(
     }
 
 
+# ═══════════════════════════════ 文字转语音（TTS）API ═══════════════════════════════
+
+TTS_EDGE_VOICES = {
+    # 已验证可用（2026-04-21 实测）
+    "zh-CN": [
+        ("zh-CN-XiaoxiaoNeural", "晓晓（女）- 活泼自然"),
+        ("zh-CN-YunxiNeural",    "云希（男）- 阳光少年"),
+        ("zh-CN-YunjianNeural",  "云健（男）- 成熟稳重"),
+        ("zh-CN-XiaoyiNeural",   "晓伊（女）- 温柔知性"),
+        ("zh-CN-YunyangNeural",  "云扬（男）- 新闻播报"),
+        ("zh-CN-XiaoxuanNeural", "晓萱（女）- 轻松愉快"),
+        ("zh-CN-YunxiaNeural",   "云夏（男）- 少年"),
+    ],
+    "zh-TW": [
+        ("zh-TW-HsiaoChenNeural", "曉臻（女）- 台灣普通話"),
+        ("zh-TW-YunJheNeural",    "雲哲（男）- 台灣普通話"),
+        ("zh-TW-HsiaoYuNeural",   "曉雨（女）- 台灣普通話"),
+    ],
+    "en-US": [
+        ("en-US-JennyNeural",       "Jenny（女）- 自然友好"),
+        ("en-US-GuyNeural",         "Guy（男）- 新闻播报"),
+        ("en-US-AriaNeural",        "Aria（女）- 自然表达"),
+        ("en-US-DavisNeural",       "Davis（男）- 休闲"),
+        ("en-US-AmberNeural",       "Amber（女）- 轻松"),
+        ("en-US-AnaNeural",         "Ana（女）- 动画风格"),
+        ("en-US-AshleyNeural",      "Ashley（女）- 随和"),
+        ("en-US-BrandonNeural",     "Brandon（男）- 随和"),
+        ("en-US-ChristopherNeural", "Christopher（男）- 可靠"),
+    ],
+    "ja-JP": [
+        ("ja-JP-NanamiNeural", "七海（女）- 自然"),
+        ("ja-JP-KeitaNeural",  "慶太（男）- 自然"),
+    ],
+    "ko-KR": [
+        ("ko-KR-SunHiNeural",  "선히（女）- 自然"),
+        ("ko-KR-InJoonNeural", "인준（男）- 自然"),
+    ],
+}
+
+
+@app.get("/api/tools/tts/voices")
+def api_tts_voices():
+    """返回 Edge-TTS 可用语音列表（按语言分组）+ OpenAI TTS 引擎状态"""
+    try:
+        import edge_tts as _et
+        edge_available = True
+        edge_version = _et.__version__
+    except ImportError:
+        edge_available = False
+        edge_version = None
+
+    openai_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_TTS_KEY")
+
+    return {
+        "edge": {
+            "available": edge_available,
+            "version": edge_version,
+            "voices": TTS_EDGE_VOICES,
+        },
+        "openai": {
+            "available": bool(openai_key),
+            "voices": [
+                ("alloy",   "Alloy — 中性，平衡"),
+                ("echo",    "Echo — 男声，沉稳"),
+                ("fable",   "Fable — 英式，富有表情"),
+                ("onyx",    "Onyx — 男声，深沉"),
+                ("nova",    "Nova — 女声，活泼"),
+                ("shimmer", "Shimmer — 女声，柔和"),
+            ],
+        },
+    }
+
+
+@app.post("/api/tools/tts/synthesize")
+async def api_tts_synthesize(
+    text: str = Form(...),
+    engine: str = Form(default="edge"),
+    voice: str = Form(default="zh-CN-XiaoxiaoNeural"),
+    rate: str = Form(default="+0%"),
+    pitch: str = Form(default="+0Hz"),
+    openai_model: str = Form(default="tts-1"),
+):
+    """
+    文字转语音，返回音频文件（mp3）。
+    - engine=edge   → Edge-TTS（免费，无需 Key，微软云端合成）
+    - engine=openai → OpenAI TTS（收费，需要 API Key）
+    rate:  语速调整，格式 +10% / -20%，edge 引擎有效
+    pitch: 音调调整，格式 +10Hz / -5Hz，edge 引擎有效
+    """
+    if not text.strip():
+        raise HTTPException(400, "文字内容不能为空")
+    if len(text) > 50000:
+        raise HTTPException(400, f"文字过长（{len(text)} 字），最多支持 50000 字")
+
+    loop = asyncio.get_event_loop()
+
+    if engine == "openai":
+        api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_TTS_KEY")
+        if not api_key:
+            raise HTTPException(400, "未配置 OPENAI_API_KEY，请在设置中填写")
+
+        def _openai_tts():
+            from openai import OpenAI
+            client = OpenAI(
+                api_key=api_key,
+                base_url=os.environ.get("OPENAI_BASE_URL") or None,
+            )
+            resp = client.audio.speech.create(
+                model=openai_model,
+                voice=voice,
+                input=text,
+                response_format="mp3",
+            )
+            return resp.content  # bytes
+
+        try:
+            audio_bytes = await loop.run_in_executor(None, _openai_tts)
+        except Exception as e:
+            raise HTTPException(500, f"OpenAI TTS 合成失败：{e}")
+
+    else:
+        # Edge-TTS（免费）
+        try:
+            import edge_tts
+        except ImportError:
+            raise HTTPException(500, "edge-tts 未安装，请运行: pip install edge-tts")
+
+        async def _edge_tts():
+            communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+            buf = io.BytesIO()
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    buf.write(chunk["data"])
+            return buf.getvalue()
+
+        try:
+            audio_bytes = await _edge_tts()
+        except Exception as e:
+            raise HTTPException(500, f"Edge-TTS 合成失败：{e}")
+
+    if not audio_bytes:
+        raise HTTPException(500, "合成结果为空，请检查文字内容或语音参数")
+
+    # 返回 mp3 流，前端直接播放或下载
+    return StreamingResponse(
+        io.BytesIO(audio_bytes),
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": 'attachment; filename="tts_output.mp3"'},
+    )
+
+
 # ═══════════════════════════════ 静态文件（前端 HTML） ═══════════════════════════════
 
 # 中间件：给静态文件加 Cache-Control: no-cache，防止开发期间浏览器缓存旧版本

@@ -65,7 +65,7 @@ async function switchTab(name, btn){
   // 更新tab按钮状态
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   if(!btn){
-    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5};
+    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5, tts:6};
     const idx = tabMap[name];
     if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
   }
@@ -82,6 +82,7 @@ async function switchTab(name, btn){
     settings: '/components/settings.html',
     subtitle: '/components/subtitle.html',
     transcribe: '/components/transcribe.html',
+    tts: '/components/tts.html',
   };
   const path = componentMap[name];
   if (path) {
@@ -98,6 +99,7 @@ async function switchTab(name, btn){
       if(name==='settings') loadSettings();
       if(name==='subtitle') initSubtitleTab();
       if(name==='transcribe') initTranscribeTab();
+      if(name==='tts') initTtsTab();
     } catch (err) {
       container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
     }
@@ -930,6 +932,220 @@ function transcribeDownloadText(){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ════════════════ 文字转语音（TTS 双引擎） ════════════════ */
+let _ttsAudioBlob = null;
+let _ttsVoiceData = null;   // 缓存后端返回的语音列表
+
+function initTtsTab(){
+  _ttsAudioBlob = null;
+  _ttsVoiceData = null;
+
+  // 拉取引擎状态 + 语音列表
+  fetch('/api/tools/tts/voices')
+    .then(r => r.json())
+    .then(data => {
+      _ttsVoiceData = data;
+
+      // 渲染状态徽章
+      const statusEl = document.getElementById('ttsEngineStatus');
+      if(statusEl){
+        const badges = [];
+        if(data.edge?.available){
+          badges.push('<span style="padding:6px 12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);border-radius:8px;color:var(--green)">🆓 Edge-TTS 可用 (v'+data.edge.version+')</span>');
+        } else {
+          badges.push('<span style="padding:6px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171">🆓 Edge-TTS 不可用</span>');
+        }
+        if(data.openai?.available){
+          badges.push('<span style="padding:6px 12px;background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.3);border-radius:8px;color:var(--primary-light)">💰 OpenAI TTS 已配置</span>');
+        } else {
+          badges.push('<span style="padding:6px 12px;background:rgba(148,163,184,0.1);border:1px solid rgba(148,163,184,0.2);border-radius:8px;color:var(--text-dim)">💰 OpenAI TTS 未配置</span>');
+        }
+        statusEl.innerHTML = badges.join('');
+      }
+
+      // 初始化语音下拉（默认 zh-CN）
+      ttsPopulateVoices('zh-CN');
+
+      // Edge 不可用时自动切 OpenAI
+      if(!data.edge?.available){
+        const sel = document.getElementById('ttsEngine');
+        if(sel){ sel.value = 'openai'; ttsEngineChanged(); }
+      }
+    })
+    .catch(() => {});
+}
+
+function ttsPopulateVoices(langGroup){
+  if(!_ttsVoiceData) return;
+  const voices = _ttsVoiceData.edge?.voices?.[langGroup] || [];
+  const sel = document.getElementById('ttsVoice');
+  if(!sel) return;
+  sel.innerHTML = voices.map(([id, label]) =>
+    `<option value="${id}">${label}</option>`
+  ).join('');
+}
+
+function ttsLangGroupChanged(){
+  const langGroup = document.getElementById('ttsLangGroup')?.value;
+  if(langGroup) ttsPopulateVoices(langGroup);
+}
+
+function ttsEngineChanged(){
+  const engine = document.getElementById('ttsEngine')?.value;
+  const edgeOpts = document.getElementById('ttsEdgeOptions');
+  const openaiOpts = document.getElementById('ttsOpenaiOptions');
+  const tip = document.getElementById('ttsEngineTip');
+  if(!engine) return;
+
+  if(engine === 'edge'){
+    if(edgeOpts) edgeOpts.style.display = '';
+    if(openaiOpts) openaiOpts.style.display = 'none';
+    if(tip){
+      tip.style.background = 'rgba(34,197,94,0.08)';
+      tip.style.border = '1px solid rgba(34,197,94,0.25)';
+      tip.style.color = 'var(--green)';
+      tip.innerHTML = '🆓 <strong>Edge-TTS</strong>：调用微软云端 TTS，完全免费，无需 API Key，支持 100+ 种语音，需要联网（国内可直接访问）。';
+    }
+  } else {
+    if(edgeOpts) edgeOpts.style.display = 'none';
+    if(openaiOpts) openaiOpts.style.display = '';
+    if(tip){
+      tip.style.background = 'rgba(99,102,241,0.08)';
+      tip.style.border = '1px solid rgba(99,102,241,0.25)';
+      tip.style.color = 'var(--primary-light)';
+      tip.innerHTML = '💰 <strong>OpenAI TTS</strong>：高品质，支持 6 种音色，按字符计费（约 $15/百万字）。需要在 ⚙️ 设置 → AI 大模型 中配置 OpenAI API Key。';
+    }
+  }
+}
+
+function ttsUpdateCharCount(){
+  const input = document.getElementById('ttsInput');
+  const counter = document.getElementById('ttsCharCount');
+  if(!input || !counter) return;
+  const len = input.value.length;
+  counter.textContent = len.toLocaleString() + ' / 50000 字';
+  counter.style.color = len > 45000 ? 'var(--red)' : len > 30000 ? 'var(--yellow)' : 'var(--text-dim)';
+}
+
+function ttsUpdateRateLabel(){
+  const val = parseInt(document.getElementById('ttsRate')?.value || '0');
+  const label = document.getElementById('ttsRateLabel');
+  if(label) label.textContent = (val >= 0 ? '+' : '') + val + '%';
+}
+
+function ttsUpdatePitchLabel(){
+  const val = parseInt(document.getElementById('ttsPitch')?.value || '0');
+  const label = document.getElementById('ttsPitchLabel');
+  if(label) label.textContent = (val >= 0 ? '+' : '') + val + 'Hz';
+}
+
+function ttsClearText(){
+  const input = document.getElementById('ttsInput');
+  if(input){ input.value = ''; ttsUpdateCharCount(); }
+}
+
+async function ttsPasteText(){
+  try{
+    const text = await navigator.clipboard.readText();
+    const input = document.getElementById('ttsInput');
+    if(input){ input.value = text; ttsUpdateCharCount(); toast('已粘贴 ✓'); }
+  } catch(e){
+    toast('无法访问剪贴板，请手动粘贴', 'warning');
+  }
+}
+
+function ttsSetExample(lang){
+  const examples = {
+    zh: '大家好，欢迎收看本期视频。今天我们来探讨一个有趣的科学现象：为什么天空是蓝色的？这背后其实隐藏着光的散射原理，也就是著名的瑞利散射。当太阳光穿过大气层时，蓝色光的波长较短，更容易被空气中的分子散射到各个方向，因此我们抬头看天空时，看到的就是这些被散射的蓝色光。',
+    en: "Hello everyone, welcome to today's video. Let's explore a fascinating question: why is the sky blue? The answer lies in a phenomenon called Rayleigh scattering. When sunlight enters the Earth's atmosphere, blue light has a shorter wavelength and gets scattered in all directions by air molecules. That's why when we look up at the sky, we see blue light coming from every direction.",
+    tw: '大家好，歡迎收看本期節目。今天我們要來探討一個有趣的科學問題：為什麼天空是藍色的？這背後其實藏著光的散射原理，也就是著名的瑞利散射效應。當太陽光穿過大氣層時，藍色光的波長較短，更容易被空氣中的分子散射到各個方向，所以我們抬頭看天空時，看到的就是這些被散射的藍色光。',
+  };
+  const input = document.getElementById('ttsInput');
+  if(input){ input.value = examples[lang] || ''; ttsUpdateCharCount(); }
+}
+
+async function doTtsSynthesize(){
+  const input = document.getElementById('ttsInput');
+  const text = input?.value?.trim();
+  if(!text){ toast('请先输入文字内容', 'warning'); return; }
+
+  const engine = document.getElementById('ttsEngine')?.value || 'edge';
+  const progress = document.getElementById('ttsProgress');
+  const resultCard = document.getElementById('ttsResultCard');
+  const progressTitle = document.getElementById('ttsProgressTitle');
+
+  if(progress) progress.style.display = 'block';
+  if(resultCard) resultCard.style.display = 'none';
+  if(progressTitle) progressTitle.textContent = engine === 'edge'
+    ? '正在调用 Edge-TTS 合成...'
+    : '正在调用 OpenAI TTS 合成...';
+
+  const formData = new FormData();
+  formData.append('text', text);
+  formData.append('engine', engine);
+
+  if(engine === 'edge'){
+    const voice = document.getElementById('ttsVoice')?.value || 'zh-CN-XiaoxiaoNeural';
+    const rateVal = parseInt(document.getElementById('ttsRate')?.value || '0');
+    const pitchVal = parseInt(document.getElementById('ttsPitch')?.value || '0');
+    formData.append('voice', voice);
+    formData.append('rate', (rateVal >= 0 ? '+' : '') + rateVal + '%');
+    formData.append('pitch', (pitchVal >= 0 ? '+' : '') + pitchVal + 'Hz');
+  } else {
+    const voice = document.getElementById('ttsOpenaiVoice')?.value || 'alloy';
+    const model = document.getElementById('ttsOpenaiModel')?.value || 'tts-1';
+    formData.append('voice', voice);
+    formData.append('openai_model', model);
+  }
+
+  try{
+    const resp = await fetch('/api/tools/tts/synthesize', {method:'POST', body:formData});
+    if(!resp.ok){
+      let errMsg = resp.statusText;
+      try{ const j = await resp.json(); errMsg = j.detail || errMsg; } catch(e){}
+      throw new Error(errMsg);
+    }
+
+    // 拿到音频 blob
+    const blob = await resp.blob();
+    _ttsAudioBlob = blob;
+
+    // 填充播放器
+    const player = document.getElementById('ttsAudioPlayer');
+    if(player){
+      const url = URL.createObjectURL(blob);
+      player.src = url;
+      player.load();
+    }
+
+    // 统计信息
+    const meta = document.getElementById('ttsResultMeta');
+    if(meta){
+      const voiceName = engine === 'edge'
+        ? (document.getElementById('ttsVoice')?.selectedOptions[0]?.text || '')
+        : (document.getElementById('ttsOpenaiVoice')?.value || '');
+      const sizeKb = (blob.size / 1024).toFixed(0);
+      meta.textContent = `${engine === 'edge' ? 'Edge-TTS' : 'OpenAI TTS'} · ${voiceName} · ${sizeKb} KB`;
+    }
+
+    if(resultCard) resultCard.style.display = 'block';
+    toast('合成完成 ✓');
+  } catch(e){
+    toast('合成失败：'+e.message, 'error');
+  }
+
+  if(progress) progress.style.display = 'none';
+}
+
+function ttsDownloadAudio(){
+  if(!_ttsAudioBlob){ toast('没有可下载的音频', 'warning'); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(_ttsAudioBlob);
+  a.download = 'tts_output_' + Date.now() + '.mp3';
   a.click();
   URL.revokeObjectURL(a.href);
 }
