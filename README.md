@@ -88,3 +88,9 @@ python pipeline/generate_topics.py --channel my-channel --days 7
 # 5. 生成今日视频
 python pipeline/run_daily.py --channel my-channel
 ```
+
+# 启动命令
+
+```bash
+python -m uvicorn web.api:app --port 7860
+```

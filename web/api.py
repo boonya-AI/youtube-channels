@@ -792,6 +792,328 @@ def api_youtube_status(channel: str):
     return status
 
 
+# ═══════════════════════════════ 字幕解析 API ═══════════════════════════════
+
+import re
+import tempfile
+from fastapi import UploadFile, File, Form
+
+
+def _parse_srt(text: str) -> list[str]:
+    """解析 SRT 字幕，返回纯文本行列表"""
+    lines = []
+    for block in re.split(r'\n{2,}', text.strip()):
+        parts = block.strip().splitlines()
+        # 跳过序号行和时间码行
+        text_lines = [l for l in parts
+                      if l.strip()
+                      and not re.match(r'^\d+$', l.strip())
+                      and not re.match(r'\d{2}:\d{2}:\d{2}[,\.]\d{3}\s*-->', l)]
+        if text_lines:
+            lines.append(' '.join(text_lines))
+    return lines
+
+
+def _parse_vtt(text: str) -> list[str]:
+    """解析 WebVTT 字幕，返回纯文本行列表"""
+    lines = []
+    # 去掉 WEBVTT 头和 NOTE 块
+    text = re.sub(r'^WEBVTT.*\n?', '', text, flags=re.MULTILINE)
+    text = re.sub(r'NOTE\s.*?\n\n', '', text, flags=re.DOTALL)
+    for block in re.split(r'\n{2,}', text.strip()):
+        parts = block.strip().splitlines()
+        text_lines = [l for l in parts
+                      if l.strip()
+                      and not re.match(r'[\d:\.]+\s*-->', l)
+                      and not re.match(r'^\d+$', l.strip())]
+        if text_lines:
+            lines.append(' '.join(text_lines))
+    return lines
+
+
+def _parse_ass(text: str) -> list[str]:
+    """解析 ASS/SSA 字幕，返回纯文本行列表"""
+    lines = []
+    for line in text.splitlines():
+        # Dialogue 行格式：Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,文字内容
+        m = re.match(r'^Dialogue:\s*\d+,[^,]+,[^,]+,[^,]+,[^,]*,\d+,\d+,\d+,[^,]*,(.*)', line)
+        if m:
+            # 去掉 ASS 标签 {\an8} 等
+            raw = re.sub(r'\{[^}]*\}', '', m.group(1))
+            # 去掉换行符号 \N \n
+            raw = re.sub(r'\\[nN]', ' ', raw).strip()
+            if raw:
+                lines.append(raw)
+    return lines
+
+
+def _natural_reflow(lines: list[str], max_chars: int = 60) -> str:
+    """
+    把碎片化的字幕行重新组合成自然段落。
+    策略：
+      1. 先把所有行合并成一段连续文字
+      2. 按中文句尾（。！？…）或英文句尾（. ! ?）断成自然句
+      3. 每句超过 max_chars 时在逗号/顿号处折叠换行
+    """
+    # 合并，去重复空格
+    merged = ' '.join(lines)
+    merged = re.sub(r'[ \t]+', ' ', merged).strip()
+
+    # 按句尾标点切分（保留标点）
+    sentences = re.split(r'(?<=[。！？…\!\?\.])[\s]*', merged)
+    sentences = [s.strip() for s in sentences if s.strip()]
+
+    result_parts = []
+    for sent in sentences:
+        if len(sent) <= max_chars:
+            result_parts.append(sent)
+        else:
+            # 超长句，在逗号/顿号处断行
+            sub = re.split(r'(?<=[，、,;；])', sent)
+            current = ''
+            for chunk in sub:
+                if len(current) + len(chunk) <= max_chars:
+                    current += chunk
+                else:
+                    if current:
+                        result_parts.append(current.strip())
+                    current = chunk
+            if current.strip():
+                result_parts.append(current.strip())
+
+    return '\n'.join(result_parts)
+
+
+@app.post("/api/tools/subtitle/parse")
+async def api_parse_subtitle(file: UploadFile = File(...)):
+    """
+    上传字幕文件（SRT / VTT / ASS / SSA），返回自然语言断句文本。
+    """
+    filename = (file.filename or '').lower()
+    raw_bytes = await file.read()
+
+    # 自动检测编码
+    try:
+        raw_text = raw_bytes.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raw_text = raw_bytes.decode('gbk', errors='replace')
+
+    if filename.endswith('.srt'):
+        lines = _parse_srt(raw_text)
+        fmt = 'SRT'
+    elif filename.endswith('.vtt'):
+        lines = _parse_vtt(raw_text)
+        fmt = 'VTT'
+    elif filename.endswith(('.ass', '.ssa')):
+        lines = _parse_ass(raw_text)
+        fmt = 'ASS/SSA'
+    else:
+        # 尝试自动猜测
+        if re.search(r'\d{2}:\d{2}:\d{2},\d{3}\s*-->', raw_text):
+            lines = _parse_srt(raw_text)
+            fmt = 'SRT(auto)'
+        elif 'WEBVTT' in raw_text[:20]:
+            lines = _parse_vtt(raw_text)
+            fmt = 'VTT(auto)'
+        elif re.search(r'^Dialogue:', raw_text, re.MULTILINE):
+            lines = _parse_ass(raw_text)
+            fmt = 'ASS(auto)'
+        else:
+            raise HTTPException(400, "无法识别字幕格式，请上传 SRT / VTT / ASS 文件")
+
+    reflowed = _natural_reflow(lines)
+    word_count = len(re.sub(r'\s+', '', reflowed))
+
+    return {
+        "ok": True,
+        "format": fmt,
+        "line_count": len(lines),
+        "char_count": word_count,
+        "text": reflowed,
+    }
+
+
+# ═══════════════════════════════ Whisper 音频转文字 API ═══════════════════════════════
+
+WHISPER_SUPPORTED = {'.mp3', '.mp4', '.mpeg', '.mpga', '.m4a', '.wav', '.webm', '.ogg', '.flac'}
+WHISPER_API_MAX_MB = 25      # OpenAI API 限制
+WHISPER_LOCAL_MAX_MB = 500   # 本地引擎无硬性限制，给个宽松上限
+
+# 本地模型缓存（进程内单例，避免重复加载）
+_local_whisper_model = None
+_local_whisper_model_size = None
+
+
+def _get_local_model(model_size: str = "base"):
+    """懒加载 faster-whisper 模型，相同 model_size 复用同一实例"""
+    global _local_whisper_model, _local_whisper_model_size
+    if _local_whisper_model is None or _local_whisper_model_size != model_size:
+        # 如果用户没设 HF_ENDPOINT，默认用国内镜像加速下载
+        if not os.environ.get("HF_ENDPOINT"):
+            os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+        from faster_whisper import WhisperModel
+        # device="cpu" + compute_type="int8" → 最低资源占用，无需 GPU
+        _local_whisper_model = WhisperModel(model_size, device="cpu", compute_type="int8")
+        _local_whisper_model_size = model_size
+    return _local_whisper_model
+
+
+def _transcribe_local(tmp_path: str, language: str = "", model_size: str = "base") -> dict:
+    """用 faster-whisper 本地转录，返回统一格式的 dict"""
+    model = _get_local_model(model_size)
+    kwargs = dict(beam_size=5, vad_filter=True)
+    if language:
+        kwargs["language"] = language
+
+    segments, info = model.transcribe(tmp_path, **kwargs)
+    raw_lines = [seg.text.strip() for seg in segments if seg.text.strip()]
+
+    return {
+        "detected_language": info.language or language or "unknown",
+        "duration_sec": round(info.duration, 1) if info.duration else 0,
+        "raw_lines": raw_lines,
+    }
+
+
+def _transcribe_openai(tmp_path: str, suffix: str, language: str = "") -> dict:
+    """用 OpenAI Whisper API 转录，返回统一格式的 dict"""
+    api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_TTS_KEY")
+    if not api_key:
+        raise HTTPException(400, "未配置 OPENAI_API_KEY，请在设置 → AI 大模型 中填写 OpenAI Key")
+
+    from openai import OpenAI
+    client = OpenAI(api_key=api_key,
+                    base_url=os.environ.get("OPENAI_BASE_URL") or None)
+
+    with open(tmp_path, 'rb') as f:
+        kwargs = dict(model="whisper-1", file=f, response_format="verbose_json")
+        if language:
+            kwargs["language"] = language
+        transcript = client.audio.transcriptions.create(**kwargs)
+
+    if hasattr(transcript, 'segments') and transcript.segments:
+        raw_lines = [seg.text.strip() for seg in transcript.segments if seg.text.strip()]
+    else:
+        raw_lines = [transcript.text.strip()] if transcript.text.strip() else []
+
+    return {
+        "detected_language": getattr(transcript, 'language', '') or language or "unknown",
+        "duration_sec": round(getattr(transcript, 'duration', 0) or 0, 1),
+        "raw_lines": raw_lines,
+    }
+
+
+@app.get("/api/tools/transcribe/engines")
+async def api_transcribe_engines():
+    """返回可用的转录引擎列表及状态"""
+    # 检查本地引擎
+    try:
+        import faster_whisper  # noqa: F401
+        local_ok = True
+        local_version = faster_whisper.__version__
+    except ImportError:
+        local_ok = False
+        local_version = None
+
+    # 检查 OpenAI API Key
+    api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_TTS_KEY")
+    api_ok = bool(api_key)
+
+    return {
+        "local": {
+            "available": local_ok,
+            "version": local_version,
+            "note": "faster-whisper，纯本地，完全免费，CPU 运行",
+        },
+        "openai_api": {
+            "available": api_ok,
+            "note": "OpenAI Whisper API，收费，需要配置 API Key，最大 25MB",
+        },
+    }
+
+
+@app.post("/api/tools/transcribe")
+async def api_transcribe_audio(
+    file: UploadFile = File(...),
+    language: str = Form(default=""),
+    engine: str = Form(default="local"),
+    model_size: str = Form(default="base"),
+):
+    """
+    上传音频文件转录为文字，支持双引擎：
+    - engine=local   → faster-whisper 本地转录（免费，无需 API Key）
+    - engine=openai  → OpenAI Whisper API（收费，最大 25MB）
+    model_size: tiny / base / small / medium / large-v3（仅 local 引擎有效）
+    language: 留空自动检测，也可指定 'zh'/'en'/'ja' 等
+    """
+    filename = (file.filename or 'audio').lower()
+    suffix = Path(filename).suffix
+    if suffix not in WHISPER_SUPPORTED:
+        raise HTTPException(400, f"不支持的格式 {suffix}，支持：{', '.join(WHISPER_SUPPORTED)}")
+
+    raw_bytes = await file.read()
+    size_mb = len(raw_bytes) / 1024 / 1024
+
+    if engine == "openai" and size_mb > WHISPER_API_MAX_MB:
+        raise HTTPException(400, f"文件过大（{size_mb:.1f}MB），OpenAI API 限制 {WHISPER_API_MAX_MB}MB")
+    if size_mb > WHISPER_LOCAL_MAX_MB:
+        raise HTTPException(400, f"文件过大（{size_mb:.1f}MB），超过上限 {WHISPER_LOCAL_MAX_MB}MB")
+
+    # 写临时文件
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(raw_bytes)
+        tmp_path = tmp.name
+
+    try:
+        import asyncio
+        loop = asyncio.get_event_loop()
+
+        if engine == "openai":
+            try:
+                result = await loop.run_in_executor(
+                    None, lambda: _transcribe_openai(tmp_path, suffix, language)
+                )
+            except HTTPException:
+                raise
+            except Exception as e:
+                msg = str(e)
+                if "api_key" in msg.lower() or "authentication" in msg.lower():
+                    raise HTTPException(401, f"OpenAI API Key 无效：{msg}")
+                if "rate_limit" in msg.lower():
+                    raise HTTPException(429, "OpenAI API 频率限制，请稍后重试")
+                raise HTTPException(500, f"OpenAI Whisper 转录失败：{msg}")
+        else:
+            # 本地引擎
+            try:
+                result = await loop.run_in_executor(
+                    None, lambda: _transcribe_local(tmp_path, language, model_size)
+                )
+            except ImportError:
+                raise HTTPException(500, "faster-whisper 未安装，请联系管理员")
+            except Exception as e:
+                raise HTTPException(500, f"本地 Whisper 转录失败：{e}")
+    finally:
+        try:
+            Path(tmp_path).unlink()
+        except Exception:
+            pass
+
+    raw_lines = result["raw_lines"]
+    reflowed = _natural_reflow(raw_lines)
+    word_count = len(re.sub(r'\s+', '', reflowed))
+
+    return {
+        "ok": True,
+        "engine": engine,
+        "model_size": model_size if engine == "local" else "whisper-1",
+        "detected_language": result["detected_language"],
+        "duration_sec": result["duration_sec"],
+        "segment_count": len(raw_lines),
+        "char_count": word_count,
+        "text": reflowed,
+    }
+
+
 # ═══════════════════════════════ 静态文件（前端 HTML） ═══════════════════════════════
 
 # 中间件：给静态文件加 Cache-Control: no-cache，防止开发期间浏览器缓存旧版本

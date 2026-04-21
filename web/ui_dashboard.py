@@ -2,7 +2,7 @@
 总览页组件 — 展示频道概况、选题库状态、待办事项
 
 功能：
-  - 频道选择下拉框
+  - 频道选择下拉框（支持从 YouTube API 同步）
   - 选题库状态统计表（各状态数量）
   - 频道配置概要
   - 最近选题列表（Top 5 by 潜力）
@@ -17,9 +17,38 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 
-# ──────────────────────────── 数据读取 ────────────────────────────
+# ──────────────────────────── 频道同步 ────────────────────────────
+
+def _list_channels() -> list[str]:
+    """扫描 channels/ 目录，返回所有频道目录名。"""
+    channels_dir = ROOT / "channels"
+    if not channels_dir.exists():
+        return []
+    return [
+        d.name
+        for d in channels_dir.iterdir()
+        if d.is_dir() and (d / "config.yaml").exists()
+    ]
+
+
+def sync_channels_from_youtube() -> tuple[str, list[str]]:
+    """
+    从 YouTube API 同步频道列表。
+    返回: (状态消息, 更新后的频道列表)
+    """
+    try:
+        from pipeline.sync_channels import sync_youtube_channels
+        configured, unconfigured = sync_youtube_channels()
+        channels = _list_channels()
+        return f"✅ 同步完成！已配置 {len(configured)} 个，新建 {len(unconfigured)} 个配置", channels
+    except FileNotFoundError:
+        return "⚠️ 未找到 YouTube API 凭据，请先运行 `python pipeline/sync_channels.py --auth <频道名>` 进行授权", _list_channels()
+    except Exception as e:
+        return f"❌ 同步失败: {str(e)[:100]}", _list_channels()
+
 
 def _load_config(channel: str) -> dict:
+    """加载频道配置"""
     config_path = ROOT / "channels" / channel / "config.yaml"
     if not config_path.exists():
         config_path = ROOT / "template" / "config.yaml"
@@ -34,18 +63,6 @@ def _load_topics(channel: str) -> list[dict]:
     with open(topics_path, encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return data.get("topics") or []
-
-
-def _list_channels() -> list[str]:
-    """扫描 channels/ 目录，返回所有频道目录名。"""
-    channels_dir = ROOT / "channels"
-    if not channels_dir.exists():
-        return []
-    return [
-        d.name
-        for d in channels_dir.iterdir()
-        if d.is_dir() and (d / "config.yaml").exists()
-    ]
 
 
 # ──────────────────────────── 状态展示 ────────────────────────────
@@ -228,15 +245,27 @@ def build_dashboard_tab() -> dict:
     default_channel = channels[0] if channels else ""
 
     with gr.Column():
-        # 顶部：频道选择 + 刷新按钮
+        # 顶部：频道选择 + 刷新按钮 + 同步按钮
         with gr.Row():
             channel_dropdown = gr.Dropdown(
                 choices=channels,
                 value=default_channel,
                 label="📁 选择频道",
-                scale=3,
+                scale=2,
+                info="从 YouTube 账号同步的频道列表",
             )
             refresh_btn = gr.Button("🔄 刷新总览", variant="primary", scale=1)
+            sync_btn = gr.Button("🔗 同步 YouTube 频道", variant="secondary", scale=1)
+
+        # 同步状态提示
+        sync_status = gr.Markdown("", visible=len(channels) == 0)
+
+        # 频道列表信息
+        if channels:
+            channel_info = f"已配置 **{len(channels)}** 个频道"
+        else:
+            channel_info = "⚠️ 暂无频道，请点击「同步 YouTube 频道」从账号获取"
+        channel_count = gr.Markdown(channel_info)
 
         # 四个面板
         with gr.Row():
@@ -275,6 +304,24 @@ def build_dashboard_tab() -> dict:
             fn=refresh_dashboard,
             inputs=[channel_dropdown],
             outputs=[status_md, config_md, topics_md, todos_md],
+        )
+
+        # 同步 YouTube 频道
+        def on_sync_channels():
+            try:
+                from pipeline.sync_channels import sync_youtube_channels, _list_channels
+                configured, unconfigured = sync_youtube_channels()
+                channels = _list_channels()
+                msg = f"✅ 同步完成！已配置 {len(configured)} 个，新建 {len(unconfigured)} 个配置"
+                return msg, gr.update(choices=channels, value=channels[0] if channels else None), gr.update(visible=True)
+            except FileNotFoundError as e:
+                return f"⚠️ 凭据文件不存在: {e}", gr.update(), gr.update(visible=True)
+            except Exception as e:
+                return f"❌ 同步失败: {str(e)[:100]}", gr.update(), gr.update(visible=True)
+
+        sync_btn.click(
+            fn=on_sync_channels,
+            outputs=[sync_status, channel_dropdown, sync_status],
         )
 
     # 返回组件引用，供 app.load() 使用

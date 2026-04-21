@@ -65,7 +65,7 @@ async function switchTab(name, btn){
   // 更新tab按钮状态
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   if(!btn){
-    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3};
+    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5};
     const idx = tabMap[name];
     if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
   }
@@ -79,7 +79,9 @@ async function switchTab(name, btn){
     dashboard: '/components/dashboard.html',
     topics: '/components/topics.html',
     pipeline: '/components/pipeline.html',
-    settings: '/components/settings.html'
+    settings: '/components/settings.html',
+    subtitle: '/components/subtitle.html',
+    transcribe: '/components/transcribe.html',
   };
   const path = componentMap[name];
   if (path) {
@@ -94,6 +96,8 @@ async function switchTab(name, btn){
       if(name==='topics') loadTopics();
       if(name==='pipeline') initPipeline();
       if(name==='settings') loadSettings();
+      if(name==='subtitle') initSubtitleTab();
+      if(name==='transcribe') initTranscribeTab();
     } catch (err) {
       container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
     }
@@ -667,6 +671,267 @@ async function loadYoutubeStatus(){
   }catch(e){
     statusEl.innerHTML = '<div style="color:var(--red)">❌ 获取状态失败</div>';
   }
+}
+
+/* ════════════════ 字幕提取 ════════════════ */
+let _subtitleFile = null;
+
+function initSubtitleTab(){
+  // 重置状态
+  _subtitleFile = null;
+}
+
+function subtitleDragOver(e){
+  e.preventDefault();
+  const el = document.getElementById('subtitleDropZone');
+  if(el) el.style.borderColor = 'var(--primary)';
+}
+function subtitleDragLeave(e){
+  const el = document.getElementById('subtitleDropZone');
+  if(el) el.style.borderColor = 'var(--border)';
+}
+function subtitleDrop(e){
+  e.preventDefault();
+  subtitleDragLeave(e);
+  const f = e.dataTransfer.files[0];
+  if(f) subtitleSetFile(f);
+}
+function subtitleFileSelected(input){
+  if(input.files[0]) subtitleSetFile(input.files[0]);
+}
+function subtitleSetFile(f){
+  _subtitleFile = f;
+  const info = document.getElementById('subtitleFileInfo');
+  if(!info) return;
+  document.getElementById('subtitleFileName').textContent = f.name;
+  document.getElementById('subtitleFileSize').textContent = (f.size/1024).toFixed(1) + ' KB';
+  info.style.display = 'flex';
+  document.getElementById('subtitleResultCard').style.display = 'none';
+}
+
+async function doParseSubtitle(){
+  if(!_subtitleFile){ toast('请先选择字幕文件','warning'); return; }
+  const loading = document.getElementById('subtitleLoading');
+  if(loading) loading.style.display = 'block';
+  const resultCard = document.getElementById('subtitleResultCard');
+  if(resultCard) resultCard.style.display = 'none';
+
+  const formData = new FormData();
+  formData.append('file', _subtitleFile);
+
+  try{
+    const resp = await fetch('/api/tools/subtitle/parse', {method:'POST', body:formData});
+    const data = await resp.json();
+    if(!resp.ok) throw new Error(data.detail || resp.statusText);
+
+    document.getElementById('subtitleFmt').textContent = data.format;
+    document.getElementById('subtitleLines').textContent = data.line_count;
+    document.getElementById('subtitleChars').textContent = data.char_count.toLocaleString();
+    document.getElementById('subtitleOutput').value = data.text;
+    if(resultCard) resultCard.style.display = 'block';
+    toast('提取完成 ✓');
+  } catch(e){
+    toast('解析失败：'+e.message, 'error');
+  }
+  if(loading) loading.style.display = 'none';
+}
+
+function subtitleCopyText(){
+  const txt = document.getElementById('subtitleOutput');
+  if(!txt || !txt.value){ toast('没有内容可复制','warning'); return; }
+  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ✓')).catch(()=>toast('复制失败','error'));
+}
+function subtitleDownloadText(){
+  const txt = document.getElementById('subtitleOutput');
+  if(!txt || !txt.value){ toast('没有内容可下载','warning'); return; }
+  const name = (_subtitleFile ? _subtitleFile.name.replace(/\.[^.]+$/,'') : 'subtitle') + '_extracted.txt';
+  const blob = new Blob([txt.value], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ════════════════ 音频转文字（双引擎） ════════════════ */
+let _transcribeFile = null;
+let _transcribeTimer = null;
+
+function initTranscribeTab(){
+  _transcribeFile = null;
+  if(_transcribeTimer){ clearInterval(_transcribeTimer); _transcribeTimer = null; }
+
+  // 拉取引擎状态
+  fetch('/api/tools/transcribe/engines')
+    .then(r => r.json())
+    .then(data => {
+      const container = document.getElementById('transcribeEngineStatus');
+      if(!container) return;
+      const badges = [];
+      if(data.local?.available){
+        badges.push('<span style="padding:6px 12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);border-radius:8px;color:var(--green)">🖥️ 本地引擎可用 (v'+data.local.version+')</span>');
+      } else {
+        badges.push('<span style="padding:6px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171">🖥️ 本地引擎不可用</span>');
+      }
+      if(data.openai_api?.available){
+        badges.push('<span style="padding:6px 12px;background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.3);border-radius:8px;color:var(--primary-light)">☁️ OpenAI API 已配置</span>');
+      } else {
+        badges.push('<span style="padding:6px 12px;background:rgba(148,163,184,0.1);border:1px solid rgba(148,163,184,0.2);border-radius:8px;color:var(--text-dim)">☁️ OpenAI API 未配置</span>');
+      }
+      container.innerHTML = badges.join('');
+
+      // 本地引擎不可用时默认切 OpenAI
+      if(!data.local?.available){
+        const sel = document.getElementById('transcribeEngine');
+        if(sel){ sel.value = 'openai'; transcribeEngineChanged(); }
+      }
+    })
+    .catch(() => {});
+}
+
+function transcribeEngineChanged(){
+  const engine = document.getElementById('transcribeEngine')?.value;
+  const modelWrap = document.getElementById('transcribeModelWrap');
+  const tip = document.getElementById('transcribeEngineTip');
+  if(!engine) return;
+
+  if(engine === 'local'){
+    if(modelWrap) modelWrap.style.display = '';
+    if(tip){
+      tip.style.background = 'rgba(34,197,94,0.08)';
+      tip.style.border = '1px solid rgba(34,197,94,0.25)';
+      tip.style.color = 'var(--green)';
+      tip.innerHTML = '🖥️ <strong>本地模式</strong>：使用 faster-whisper 在本机运行，完全免费，无需 API Key。首次使用会自动下载模型文件，之后复用缓存，速度取决于 CPU 性能。';
+    }
+  } else {
+    if(modelWrap) modelWrap.style.display = 'none';
+    if(tip){
+      tip.style.background = 'rgba(99,102,241,0.08)';
+      tip.style.border = '1px solid rgba(99,102,241,0.25)';
+      tip.style.color = 'var(--primary-light)';
+      tip.innerHTML = '☁️ <strong>OpenAI API 模式</strong>：调用 OpenAI Whisper API，质量高、速度快，但按用量计费（约 $0.006/分钟）。最大文件 25MB，需要在 ⚙️ 设置 → AI 大模型 中配置 OpenAI API Key。';
+    }
+  }
+}
+
+function transcribeDragOver(e){
+  e.preventDefault();
+  const el = document.getElementById('transcribeDropZone');
+  if(el) el.style.borderColor = 'var(--primary)';
+}
+function transcribeDragLeave(e){
+  const el = document.getElementById('transcribeDropZone');
+  if(el) el.style.borderColor = 'var(--border)';
+}
+function transcribeDrop(e){
+  e.preventDefault();
+  transcribeDragLeave(e);
+  const f = e.dataTransfer.files[0];
+  if(f) transcribeSetFile(f);
+}
+function transcribeFileSelected(input){
+  if(input.files[0]) transcribeSetFile(input.files[0]);
+}
+function transcribeSetFile(f){
+  _transcribeFile = f;
+  const infoEl = document.getElementById('transcribeFileName');
+  const sizeEl = document.getElementById('transcribeFileSize');
+  const infoWrap = document.getElementById('transcribeFileInfo');
+  if(infoEl) infoEl.textContent = f.name;
+  if(sizeEl) sizeEl.textContent = (f.size/1024/1024).toFixed(2) + ' MB';
+  if(infoWrap) infoWrap.style.display = 'block';
+  const resultCard = document.getElementById('transcribeResultCard');
+  if(resultCard) resultCard.style.display = 'none';
+  const progress = document.getElementById('transcribeProgress');
+  if(progress) progress.style.display = 'none';
+
+  // 文件大小警告（仅 OpenAI API）
+  const engine = document.getElementById('transcribeEngine')?.value;
+  if(engine === 'openai' && f.size > 25 * 1024 * 1024){
+    toast('文件超过 25MB，OpenAI API 不支持，请换用本地引擎或压缩文件', 'warning');
+  }
+}
+
+async function doTranscribe(){
+  if(!_transcribeFile){ toast('请先选择音频文件','warning'); return; }
+
+  const engine = document.getElementById('transcribeEngine')?.value || 'local';
+  const modelSize = document.getElementById('transcribeModelSize')?.value || 'base';
+  const lang = document.getElementById('transcribeLang')?.value || '';
+
+  const progress = document.getElementById('transcribeProgress');
+  const resultCard = document.getElementById('transcribeResultCard');
+  if(progress) progress.style.display = 'block';
+  if(resultCard) resultCard.style.display = 'none';
+
+  const titleEl = document.getElementById('transcribeProgressTitle');
+  const tipEl = document.getElementById('transcribeProgressTip');
+  if(titleEl) titleEl.textContent = engine === 'local'
+    ? '正在本地转录（'+modelSize+' 模型）...'
+    : '正在调用 OpenAI Whisper API...';
+  if(tipEl) tipEl.textContent = engine === 'local'
+    ? '首次加载模型可能稍慢，后续复用缓存会更快'
+    : 'Whisper API 处理中，时间取决于音频时长';
+
+  let elapsed = 0;
+  _transcribeTimer = setInterval(()=>{
+    elapsed++;
+    const el = document.getElementById('transcribeTimer');
+    if(el) el.textContent = '已等待 '+elapsed+' 秒';
+  }, 1000);
+
+  const formData = new FormData();
+  formData.append('file', _transcribeFile);
+  formData.append('language', lang);
+  formData.append('engine', engine);
+  formData.append('model_size', modelSize);
+
+  try{
+    const resp = await fetch('/api/tools/transcribe', {method:'POST', body:formData});
+    const data = await resp.json();
+    if(!resp.ok) throw new Error(data.detail || resp.statusText);
+
+    const dur = data.duration_sec || 0;
+    const durStr = dur >= 60
+      ? Math.floor(dur/60)+' 分 '+Math.round(dur%60)+' 秒'
+      : dur+' 秒';
+
+    const engineLabel = data.engine === 'local'
+      ? '🖥️ 本地 ('+data.model_size+')'
+      : '☁️ OpenAI API';
+
+    document.getElementById('transcribeEngineResult').textContent = engineLabel;
+    document.getElementById('transcribeLangResult').textContent = data.detected_language || '—';
+    document.getElementById('transcribeDuration').textContent = durStr;
+    document.getElementById('transcribeSegments').textContent = data.segment_count;
+    document.getElementById('transcribeChars').textContent = (data.char_count||0).toLocaleString();
+    document.getElementById('transcribeOutput').value = data.text;
+    if(resultCard) resultCard.style.display = 'block';
+    toast('转录完成 ✓');
+  } catch(e){
+    toast('转录失败：'+e.message, 'error');
+  }
+
+  clearInterval(_transcribeTimer);
+  _transcribeTimer = null;
+  if(progress) progress.style.display = 'none';
+}
+
+function transcribeCopyText(){
+  const txt = document.getElementById('transcribeOutput');
+  if(!txt || !txt.value){ toast('没有内容可复制','warning'); return; }
+  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ✓')).catch(()=>toast('复制失败','error'));
+}
+function transcribeDownloadText(){
+  const txt = document.getElementById('transcribeOutput');
+  if(!txt || !txt.value){ toast('没有内容可下载','warning'); return; }
+  const name = (_transcribeFile ? _transcribeFile.name.replace(/\.[^.]+$/,'') : 'audio') + '_transcript.txt';
+  const blob = new Blob([txt.value], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 /* ════════════════ 初始化 ════════════════ */
