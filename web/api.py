@@ -1265,6 +1265,159 @@ async def api_tts_synthesize(
     )
 
 
+# ═══════════════════════════════ AI 文生图 API ═══════════════════════════════
+
+IMAGE_STYLES = {
+    "photorealistic": {
+        "label": "📷 真实摄影",
+        "suffix": ", photorealistic, ultra detailed, 8K, shot on DSLR, natural lighting, high quality photography",
+    },
+    "cinematic": {
+        "label": "🎬 电影感",
+        "suffix": ", cinematic, dramatic lighting, anamorphic lens, film grain, color grading, wide shot",
+    },
+    "anime": {
+        "label": "🌸 日式动漫",
+        "suffix": ", anime style, Studio Ghibli, vibrant colors, cel shading, detailed anime illustration",
+    },
+    "comic": {
+        "label": "💥 漫画风格",
+        "suffix": ", comic book style, bold outlines, halftone dots, dynamic composition, Marvel DC style",
+    },
+    "cartoon": {
+        "label": "🎨 卡通风格",
+        "suffix": ", cartoon style, Pixar Disney style, cute, colorful, smooth 3D render, playful",
+    },
+    "watercolor": {
+        "label": "🎨 水彩画",
+        "suffix": ", watercolor painting, soft edges, flowing colors, artistic, paper texture, delicate brushstrokes",
+    },
+    "oil_painting": {
+        "label": "🖼️ 油画",
+        "suffix": ", oil painting, thick brushstrokes, rich textures, classical art style, museum quality",
+    },
+    "pixel_art": {
+        "label": "👾 像素风",
+        "suffix": ", pixel art, 16-bit retro game style, limited color palette, crisp pixels, nostalgic",
+    },
+    "sketch": {
+        "label": "✏️ 铅笔素描",
+        "suffix": ", pencil sketch, hand drawn, graphite, cross-hatching shading, black and white, artistic",
+    },
+    "3d_render": {
+        "label": "🧊 3D 渲染",
+        "suffix": ", 3D render, octane render, ray tracing, volumetric lighting, cinema 4D, highly detailed",
+    },
+    "minimalist": {
+        "label": "🤍 极简主义",
+        "suffix": ", minimalist, clean, simple, flat design, plenty of whitespace, modern aesthetic",
+    },
+    "fantasy": {
+        "label": "🐉 奇幻",
+        "suffix": ", fantasy art, epic, magical, ethereal, detailed world-building, Lord of the Rings style",
+    },
+    "cyberpunk": {
+        "label": "🌃 赛博朋克",
+        "suffix": ", cyberpunk, neon lights, futuristic, dark atmosphere, sci-fi, blade runner style",
+    },
+    "none": {
+        "label": "✨ 无风格（原始描述）",
+        "suffix": "",
+    },
+}
+
+
+@app.get("/api/tools/image/styles")
+def api_image_styles():
+    """返回可用图片风格列表 + 引擎状态"""
+    openai_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_IMAGE_KEY")
+    base_url = os.environ.get("OPENAI_BASE_URL", "")
+    is_custom = bool(base_url and base_url != "https://api.openai.com/v1")
+
+    return {
+        "openai": {
+            "available": bool(openai_key),
+            "base_url": base_url,
+            "is_custom_endpoint": is_custom,
+        },
+        "styles": {k: v["label"] for k, v in IMAGE_STYLES.items()},
+    }
+
+
+@app.post("/api/tools/image/generate")
+async def api_image_generate(
+    prompt: str = Form(...),
+    style: str = Form(default="photorealistic"),
+    size: str = Form(default="1024x1024"),
+    quality: str = Form(default="standard"),
+    n: int = Form(default=1),
+    model: str = Form(default="dall-e-3"),
+):
+    """
+    AI 文生图，返回图片 URL 或 base64。
+    - prompt: 描述文字
+    - style:  风格后缀（photorealistic / anime / cartoon / ...）
+    - size:   尺寸 1024x1024 / 1024x1536 / 1536x1024
+    - quality: standard / hd
+    - n:      生成数量（1-4，dall-e-3 只支持 1）
+    - model:  dall-e-2 / dall-e-3
+    """
+    if not prompt.strip():
+        raise HTTPException(400, "描述内容不能为空")
+    if len(prompt) > 4000:
+        raise HTTPException(400, f"描述过长（{len(prompt)} 字），最多 4000 字")
+
+    # 注入风格后缀
+    style_info = IMAGE_STYLES.get(style)
+    if style_info and style_info["suffix"]:
+        full_prompt = prompt.rstrip() + style_info["suffix"]
+    else:
+        full_prompt = prompt
+
+    api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_IMAGE_KEY")
+    if not api_key:
+        raise HTTPException(400, "未配置 OPENAI_API_KEY，请在 ⚙️ 设置 → AI 大模型 中填写")
+
+    base_url = os.environ.get("OPENAI_BASE_URL") or None
+    loop = asyncio.get_event_loop()
+
+    def _generate():
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, base_url=base_url)
+        kwargs = {
+            "model": model,
+            "prompt": full_prompt,
+            "n": n,
+            "size": size,
+        }
+        if model == "dall-e-3":
+            kwargs["quality"] = quality
+        resp = client.images.generate(**kwargs)
+        results = []
+        for item in resp.data:
+            if item.url:
+                results.append({"url": item.url, "revised_prompt": getattr(item, "revised_prompt", "")})
+            elif item.b64_json:
+                results.append({"b64_json": item.b64_json, "revised_prompt": getattr(item, "revised_prompt", "")})
+        return results
+
+    try:
+        images = await loop.run_in_executor(None, _generate)
+    except Exception as e:
+        err_msg = str(e)
+        # 友好提示常见错误
+        if "content_policy" in err_msg.lower():
+            raise HTTPException(400, "内容不符合安全策略，请调整描述（避免暴力/色色等敏感内容）")
+        if "invalid_api_key" in err_msg.lower():
+            raise HTTPException(400, "API Key 无效，请检查设置中的 OPENAI_API_KEY")
+        raise HTTPException(500, f"图片生成失败：{e}")
+
+    if not images:
+        raise HTTPException(500, "生成结果为空，请检查描述或重试")
+
+    return {"images": images, "model": model, "style": style, "prompt_used": full_prompt}
+
+
 # ═══════════════════════════════ 静态文件（前端 HTML） ═══════════════════════════════
 
 # 中间件：给静态文件加 Cache-Control: no-cache，防止开发期间浏览器缓存旧版本

@@ -65,7 +65,7 @@ async function switchTab(name, btn){
   // 更新tab按钮状态
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   if(!btn){
-    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5, tts:6};
+    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5, tts:6, image:7};
     const idx = tabMap[name];
     if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
   }
@@ -83,6 +83,7 @@ async function switchTab(name, btn){
     subtitle: '/components/subtitle.html',
     transcribe: '/components/transcribe.html',
     tts: '/components/tts.html',
+    image: '/components/image.html',
   };
   const path = componentMap[name];
   if (path) {
@@ -100,6 +101,7 @@ async function switchTab(name, btn){
       if(name==='subtitle') initSubtitleTab();
       if(name==='transcribe') initTranscribeTab();
       if(name==='tts') initTtsTab();
+      if(name==='image') initImageTab();
     } catch (err) {
       container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
     }
@@ -187,7 +189,7 @@ async function loadDashboard(){
     // 热门选题
     if(stats.top_pending.length){
       $('topPending').innerHTML = '<table><thead><tr><th>ID</th><th>选题</th><th>潜力</th></tr></thead><tbody>'+
-        stats.top_pending.map(t=>`<tr class="clickable" onclick="$('detailTopicId').value='${t.id}';switchTab('topics');showTopicDetail()">
+        stats.top_pending.map(t=>`<tr class="clickable" onclick="jumpToTopicDetail('${t.id}')">
           <td style="color:var(--primary-light)">${t.id}</td><td>${t.topic||''}</td>
           <td><span style="color:${t.estimated_virality>=8?'var(--green)':t.estimated_virality>=6?'var(--yellow)':'var(--red)'};font-weight:700">${t.estimated_virality||0}</span></td>
         </tr>`).join('')+'</tbody></table>';
@@ -200,6 +202,12 @@ async function loadDashboard(){
 }
 
 /* ════════════════ 选题管理 ════════════════ */
+async function jumpToTopicDetail(topicId){
+  // 切换到 topics tab 并等待组件加载完成，再填入 ID 查看详情
+  await switchTab('topics');
+  const el = $('detailTopicId');
+  if(el){ el.value = topicId; showTopicDetail(); }
+}
 async function loadTopics(){
   if(!currentChannel){ toast('请先选择频道','warning'); return; }
   const status = $('statusFilter').value;
@@ -1148,6 +1156,212 @@ function ttsDownloadAudio(){
   a.download = 'tts_output_' + Date.now() + '.mp3';
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/* ════════════════ AI 文生图 ════════════════ */
+let _imgStyles = {};
+let _imgSelectedStyle = 'photorealistic';
+
+function initImageTab(){
+  _imgStyles = {};
+  _imgSelectedStyle = 'photorealistic';
+
+  fetch('/api/tools/image/styles')
+    .then(r => r.json())
+    .then(data => {
+      _imgStyles = data.styles || {};
+
+      // 渲染引擎状态
+      const statusEl = document.getElementById('imgEngineStatus');
+      if(statusEl){
+        if(data.openai?.available){
+          const extra = data.openai.is_custom_endpoint ? ' (自定义端点)' : '';
+          statusEl.innerHTML = '<span style="padding:6px 12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);border-radius:8px;color:var(--green)">🤖 OpenAI Images 已配置' + extra + '</span>';
+        } else {
+          statusEl.innerHTML = '<span style="padding:6px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171">❌ 未配置 OPENAI_API_KEY，请在 ⚙️ 设置中填写</span>';
+        }
+      }
+
+      // 渲染风格卡片
+      imgRenderStyles();
+    })
+    .catch(() => {});
+
+  // 模型切换时显示/隐藏选项
+  const modelSel = document.getElementById('imgModel');
+  if(modelSel) modelSel.addEventListener('change', imgModelChanged);
+}
+
+function imgRenderStyles(){
+  const grid = document.getElementById('imgStyleGrid');
+  if(!grid || !Object.keys(_imgStyles).length) return;
+  grid.innerHTML = Object.entries(_imgStyles).map(([key, label]) =>
+    '<div class="style-card' + (key === _imgSelectedStyle ? ' active' : '') + '" data-style="' + key + '" onclick="imgSelectStyle(\'' + key + '\')">' + label + '</div>'
+  ).join('');
+}
+
+function imgSelectStyle(key){
+  _imgSelectedStyle = key;
+  document.querySelectorAll('.style-card').forEach(el => {
+    el.classList.toggle('active', el.dataset.style === key);
+  });
+  // 显示风格后缀预览
+  const preview = document.getElementById('imgStylePreview');
+  const suffixEl = document.getElementById('imgStyleSuffix');
+  if(preview && suffixEl){
+    if(key === 'none'){
+      preview.style.display = 'none';
+    } else {
+      preview.style.display = 'block';
+      // 从 label 提取纯描述（去掉 emoji 和括号前缀）
+      const label = _imgStyles[key] || '';
+      suffixEl.textContent = label;
+    }
+  }
+}
+
+function imgModelChanged(){
+  const model = document.getElementById('imgModel')?.value;
+  const qualityRow = document.getElementById('imgQualityRow');
+  const countRow = document.getElementById('imgCountRow');
+  const sizeSel = document.getElementById('imgSize');
+
+  if(model === 'dall-e-2'){
+    if(qualityRow) qualityRow.style.display = 'none';
+    if(countRow) countRow.style.display = 'block';
+    // DALL-E 2 尺寸选项
+    if(sizeSel) sizeSel.innerHTML = '<option value="1024x1024">1:1 正方形（1024×1024）</option><option value="512x512">1:1 小图（512×512）</option><option value="256x256">1:1 缩略图（256×256）</option>';
+  } else {
+    if(qualityRow) qualityRow.style.display = 'block';
+    if(countRow) countRow.style.display = 'none';
+    // DALL-E 3 尺寸选项
+    if(sizeSel) sizeSel.innerHTML = '<option value="1024x1024">1:1 正方形（1024×1024）</option><option value="1024x1536">2:3 竖版（1024×1536）</option><option value="1536x1024">3:2 横版（1536×1024）</option><option value="1792x1024">16:9 宽屏（1792×1024）</option><option value="1024x1792">9:16 竖屏（1024×1792）</option>';
+  }
+}
+
+function imgUpdateCharCount(){
+  const input = document.getElementById('imgPrompt');
+  const counter = document.getElementById('imgCharCount');
+  if(!input || !counter) return;
+  const len = input.value.length;
+  counter.textContent = len.toLocaleString() + ' / 4000 字';
+  counter.style.color = len > 3800 ? 'var(--red)' : len > 3000 ? 'var(--yellow)' : 'var(--text-dim)';
+}
+
+function imgClearPrompt(){
+  const input = document.getElementById('imgPrompt');
+  if(input){ input.value = ''; imgUpdateCharCount(); }
+}
+
+function imgSetExample(type){
+  const examples = {
+    cat: '一只橘色小猫坐在日式木质窗台上，阳光透过半透明窗帘洒在它身上，窗外是京都的街道，樱花飘落，氛围温馨治愈',
+    landscape: '新西兰南岛米尔福德峡湾，雨后的清晨，巨大的瀑布从千米高的悬崖倾泻而下，彩虹横跨在峡湾上空，远处雪山隐约可见，无人机航拍视角',
+    food: '一碗热气腾腾的台湾牛肉面，深褐色浓郁汤底，大块炖牛肉配嫩筋，手工面条，旁边放着筷子和一碟腌萝卜，木质桌面，俯拍视角，暖色调',
+    scifi: '未来主义太空站内部，巨大的落地窗外是璀璨的星云和蓝色星球，全息屏幕上显示着数据流，冷色调蓝光照明，赛博朋克美学',
+    portrait: '一位年轻女性站在东京涩谷十字路口，手持透明雨伞，霓虹灯光倒映在湿润的路面，夜晚，城市背景虚化，半身特写',
+  };
+  const input = document.getElementById('imgPrompt');
+  if(input){ input.value = examples[type] || ''; imgUpdateCharCount(); }
+}
+
+// 图片生成数据缓存
+let _imgGenerated = [];
+
+async function doImageGenerate(){
+  const input = document.getElementById('imgPrompt');
+  const prompt = input?.value?.trim();
+  if(!prompt){ toast('请先输入图片描述', 'warning'); return; }
+
+  const model = document.getElementById('imgModel')?.value || 'dall-e-3';
+  const size = document.getElementById('imgSize')?.value || '1024x1024';
+  const quality = document.getElementById('imgQuality')?.value || 'standard';
+  const count = model === 'dall-e-2' ? (parseInt(document.getElementById('imgCount')?.value) || 1) : 1;
+
+  const progress = document.getElementById('imgProgress');
+  const resultArea = document.getElementById('imgResultArea');
+  const placeholder = document.getElementById('imgPlaceholder');
+  const btn = document.getElementById('imgGenBtn');
+
+  if(progress) progress.style.display = 'block';
+  if(resultArea) resultArea.style.display = 'none';
+  if(placeholder) placeholder.style.display = 'none';
+  if(btn){ btn.disabled = true; btn.style.opacity = '0.6'; btn.textContent = '⏳ 生成中...'; }
+
+  const formData = new FormData();
+  formData.append('prompt', prompt);
+  formData.append('style', _imgSelectedStyle);
+  formData.append('size', size);
+  formData.append('quality', quality);
+  formData.append('n', String(count));
+  formData.append('model', model);
+
+  try{
+    const resp = await fetch('/api/tools/image/generate', {method:'POST', body:formData});
+    if(!resp.ok){
+      let errMsg = resp.statusText;
+      try{ const j = await resp.json(); errMsg = j.detail || errMsg; } catch(e){}
+      throw new Error(errMsg);
+    }
+    const data = await resp.json();
+    _imgGenerated = data.images;
+
+    const grid = document.getElementById('imgGrid');
+    if(grid){
+      grid.innerHTML = data.images.map((img, i) => {
+        const src = img.url || ('data:image/png;base64,' + img.b64_json);
+        return '<div class="img-card">' +
+          '<img src="' + src + '" alt="Generated image ' + (i+1) + '" onclick="window.open(\'' + (img.url || src) + '\', \'_blank\')">' +
+          '<div class="img-card-actions">' +
+            (img.url ? '<a href="' + img.url + '" target="_blank" rel="noopener">🔗 打开原图</a>' : '') +
+            '<button onclick="imgDownloadImage(' + i + ')">💾 下载</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    const rp = document.getElementById('imgRevisedPrompt');
+    const rpText = document.getElementById('imgRevisedText');
+    if(rp && rpText && data.images[0]?.revised_prompt){
+      rpText.textContent = data.images[0].revised_prompt;
+      rp.style.display = 'block';
+    } else if(rp){
+      rp.style.display = 'none';
+    }
+
+    const meta = document.getElementById('imgResultMeta');
+    if(meta){
+      const styleLabel = _imgStyles[_imgSelectedStyle] || _imgSelectedStyle;
+      meta.textContent = model.toUpperCase() + ' · ' + styleLabel + ' · ' + size + ' · ' + data.images.length + ' 张';
+    }
+
+    if(resultArea) resultArea.style.display = 'block';
+    toast('生成完成 ✓');
+  } catch(e){
+    toast('生成失败：' + e.message, 'error');
+  }
+
+  if(progress) progress.style.display = 'none';
+  if(btn){ btn.disabled = false; btn.style.opacity = '1'; btn.textContent = '🎨 开始生成'; }
+}
+
+function imgDownloadImage(index){
+  const img = _imgGenerated[index];
+  if(!img) return;
+  if(img.url){
+    // URL 图片：打开新窗口下载
+    const a = document.createElement('a');
+    a.href = img.url;
+    a.target = '_blank';
+    a.download = 'ai_image_' + Date.now() + '.png';
+    a.click();
+  } else if(img.b64_json){
+    // base64 图片
+    const a = document.createElement('a');
+    a.href = 'data:image/png;base64,' + img.b64_json;
+    a.download = 'ai_image_' + Date.now() + '.png';
+    a.click();
+  }
 }
 
 /* ════════════════ 初始化 ════════════════ */

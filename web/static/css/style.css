@@ -468,6 +468,7 @@ html, body {
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 16px;
+  margin-bottom: 24px;
 }
 
 .steps-grid {
