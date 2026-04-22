@@ -1,0 +1,237 @@
+<!-- AI 文生图 Tab — OpenAI DALL-E（兼容第三方 API） -->
+<div style="padding-top:20px">
+
+  <!-- 标题栏 -->
+  <div class="glass" style="padding:24px;margin-bottom:16px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <h2 style="font-size:18px;font-weight:700;margin-bottom:4px">🎨 AI 文生图</h2>
+        <p style="color:var(--text-dim);font-size:13px">输入文案描述，选择风格，AI 自动生成图片</p>
+      </div>
+      <div id="imgEngineStatus" style="margin-left:auto;font-size:12px;display:flex;gap:8px;flex-wrap:wrap"></div>
+    </div>
+  </div>
+
+  <div class="grid-21" style="gap:16px;align-items:start">
+
+    <!-- 左栏：输入与配置 -->
+    <div style="display:flex;flex-direction:column;gap:16px">
+
+      <!-- 描述输入区 -->
+      <div class="glass glass-glow" style="padding:24px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <label style="font-weight:600;font-size:14px">📝 图片描述</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span id="imgCharCount" style="font-size:12px;color:var(--text-dim)">0 / 4000 字</span>
+            <button class="btn" style="padding:4px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border)"
+                    onclick="imgClearPrompt()">清空</button>
+          </div>
+        </div>
+        <textarea id="imgPrompt" rows="6"
+          style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;color:var(--text);font-size:14px;resize:vertical;font-family:inherit;line-height:1.6"
+          placeholder="描述你想要的画面，例如：&#10;一只橘色小猫坐在窗台上，阳光透过玻璃洒在它身上，窗外是东京街景"
+          oninput="imgUpdateCharCount()"></textarea>
+        <!-- 快速示例 -->
+        <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--text-dim);line-height:28px">示例：</span>
+          <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
+                  onclick="imgSetExample('cat')">🐱 小猫</button>
+          <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
+                  onclick="imgSetExample('landscape')">🏔️ 风景</button>
+          <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
+                  onclick="imgSetExample('food')">🍜 美食</button>
+          <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
+                  onclick="imgSetExample('scifi')">🚀 科幻</button>
+          <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
+                  onclick="imgSetExample('portrait')">👤 人像</button>
+        </div>
+      </div>
+
+      <!-- 风格选择 -->
+      <div class="glass" style="padding:24px">
+        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:12px">🎭 图片风格</label>
+        <div id="imgStyleGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+          <!-- JS 动态填充 -->
+        </div>
+        <div id="imgStylePreview" style="margin-top:12px;padding:10px 14px;background:var(--bg);border-radius:8px;font-size:12px;color:var(--text-dim);display:none">
+          <span style="font-weight:600;color:var(--text)">风格后缀：</span>
+          <span id="imgStyleSuffix"></span>
+        </div>
+      </div>
+
+      <!-- 高级设置 -->
+      <div class="glass" style="padding:24px">
+        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px">⚙️ 高级设置</label>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- 模型 -->
+          <div>
+            <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">模型</label>
+            <select id="imgModel" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+              <option value="dall-e-3">DALL-E 3（高质量，仅支持 1 张）</option>
+              <option value="dall-e-2">DALL-E 2（快速，支持 1-4 张）</option>
+            </select>
+          </div>
+          <!-- 尺寸 -->
+          <div>
+            <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">尺寸</label>
+            <select id="imgSize" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+              <option value="1024x1024">1:1 正方形（1024×1024）</option>
+              <option value="1024x1536">2:3 竖版（1024×1536）</option>
+              <option value="1536x1024">3:2 横版（1536×1024）</option>
+              <option value="1792x1024">16:9 宽屏（1792×1024）</option>
+              <option value="1024x1792">9:16 竖屏（1024×1792）</option>
+            </select>
+          </div>
+          <!-- 质量（仅 DALL-E 3） -->
+          <div id="imgQualityRow">
+            <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">质量</label>
+            <select id="imgQuality" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+              <option value="standard">标准（快速）</option>
+              <option value="hd">高清（更精细，费用更高）</option>
+            </select>
+          </div>
+          <!-- 数量（仅 DALL-E 2） -->
+          <div id="imgCountRow" style="display:none">
+            <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">生成数量</label>
+            <select id="imgCount" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+              <option value="1">1 张</option>
+              <option value="2">2 张</option>
+              <option value="4">4 张</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 生成按钮 -->
+      <button id="imgGenBtn" class="btn" onclick="doImageGenerate()"
+        style="padding:14px;font-size:15px;font-weight:600;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s">
+        🎨 开始生成
+      </button>
+    </div>
+
+    <!-- 右栏：生成结果 -->
+    <div style="display:flex;flex-direction:column;gap:16px">
+
+      <!-- 生成中 -->
+      <div id="imgProgress" class="glass" style="padding:40px;text-align:center;display:none">
+        <div class="spinner" style="margin:0 auto 16px;width:36px;height:36px;border-width:3px"></div>
+        <p id="imgProgressText" style="color:var(--text-dim);font-size:14px">正在生成图片，通常需要 10-30 秒...</p>
+      </div>
+
+      <!-- 结果区域 -->
+      <div id="imgResultArea" style="display:none">
+        <div class="glass" style="padding:24px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+            <label style="font-weight:600;font-size:14px">🖼️ 生成结果</label>
+            <span id="imgResultMeta" style="font-size:12px;color:var(--text-dim)"></span>
+          </div>
+          <!-- 图片网格 -->
+          <div id="imgGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px"></div>
+          <!-- revised prompt -->
+          <div id="imgRevisedPrompt" style="margin-top:16px;padding:12px 16px;background:var(--bg);border-radius:10px;font-size:12px;color:var(--text-dim);display:none">
+            <div style="font-weight:600;color:var(--text);margin-bottom:6px">🤖 DALL-E 理解的描述：</div>
+            <span id="imgRevisedText"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 占位提示 -->
+      <div id="imgPlaceholder" class="glass" style="padding:60px;text-align:center">
+        <div style="font-size:48px;margin-bottom:16px">🖼️</div>
+        <p style="color:var(--text-dim);font-size:14px;line-height:1.8">
+          输入画面描述，选择风格<br>
+          点击「开始生成」即可获得 AI 图片
+        </p>
+      </div>
+
+      <!-- 使用提示 -->
+      <div class="glass" style="padding:20px">
+        <div style="font-size:13px;color:var(--text-dim);line-height:1.8">
+          <div style="font-weight:600;color:var(--text);margin-bottom:8px">💡 提示</div>
+          <ul style="margin:0;padding-left:18px">
+            <li>描述越具体，生成效果越好（主体 + 场景 + 光线 + 细节）</li>
+            <li>风格后缀会自动附加到描述末尾</li>
+            <li>DALL-E 3 只能生成 1 张，但质量更高</li>
+            <li>生成的图片会显示 DALL-E 的实际理解描述</li>
+            <li>右键图片可直接另存为下载</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+/* 图片卡片 */
+.img-card {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.img-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+}
+.img-card img {
+  width: 100%;
+  display: block;
+  cursor: pointer;
+}
+.img-card-actions {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,0.7));
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.img-card:hover .img-card-actions {
+  opacity: 1;
+}
+.img-card-actions a, .img-card-actions button {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  background: rgba(255,255,255,0.2);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  transition: background 0.2s;
+}
+.img-card-actions a:hover, .img-card-actions button:hover {
+  background: rgba(255,255,255,0.35);
+}
+
+/* 风格卡片 */
+.style-card {
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  text-align: center;
+  font-size: 13px;
+  transition: all 0.2s;
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+}
+.style-card:hover {
+  border-color: var(--primary);
+  background: rgba(102,126,234,0.06);
+}
+.style-card.active {
+  border-color: var(--primary);
+  background: rgba(102,126,234,0.12);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+</style>
