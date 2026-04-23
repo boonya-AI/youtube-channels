@@ -2,16 +2,23 @@
 <div style="padding-top:20px">
 
   <!-- 标题栏 -->
-  <div class="glass" style="padding:24px;margin-bottom:16px">
+  <div class="glass" style="padding:20px 24px;margin-bottom:16px">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <div>
         <h2 style="font-size:18px;font-weight:700;margin-bottom:4px">🎨 AI 文生图</h2>
-        <p style="color:var(--text-dim);font-size:13px">输入文案描述，选择风格，AI 自动生成图片</p>
+        <p style="color:var(--text-dim);font-size:13px">单图生成 · 文章分镜</p>
       </div>
       <div id="imgEngineStatus" style="margin-left:auto;font-size:12px;display:flex;gap:8px;flex-wrap:wrap"></div>
     </div>
+    <!-- 模式切换 -->
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button id="imgModeBtn-single" class="img-mode-btn active" onclick="switchImgMode('single')">🖼️ 单图生成</button>
+      <button id="imgModeBtn-storyboard" class="img-mode-btn" onclick="switchImgMode('storyboard')">📖 文章分镜</button>
+    </div>
   </div>
 
+  <!-- ① 单图生成面板 -->
+  <div id="imgPanel-single">
   <div class="grid-21" style="gap:16px;align-items:start">
 
     <!-- 左栏：输入与配置 -->
@@ -159,9 +166,157 @@
       </div>
     </div>
   </div>
-</div>
+  </div><!-- /imgPanel-single -->
+
+  <!-- ② 文章分镜面板 -->
+  <div id="imgPanel-storyboard" style="display:none">
+    <div class="grid-21" style="gap:16px;align-items:start">
+
+      <!-- 左栏：输入与配置 -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+
+        <!-- 文章输入 -->
+        <div class="glass glass-glow" style="padding:24px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+            <label style="font-weight:600;font-size:14px">📄 粘贴文章</label>
+            <span id="sbCharCount" style="font-size:12px;color:var(--text-dim)">0 字</span>
+          </div>
+          <textarea id="sbArticle" rows="14"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;color:var(--text);font-size:14px;resize:vertical;font-family:inherit;line-height:1.6"
+            placeholder="粘贴你的文章或脚本正文（支持中文），AI 会自动分析场景并逐一生成配图..."
+            oninput="sbUpdateCharCount()"></textarea>
+        </div>
+
+        <!-- 配置 -->
+        <div class="glass" style="padding:24px">
+          <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px">⚙️ 生成配置</label>
+          <div style="display:flex;flex-direction:column;gap:14px">
+
+            <!-- 风格 -->
+            <div>
+              <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">图片风格</label>
+              <select id="sbStyle" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+                <!-- JS 动态填充 -->
+              </select>
+            </div>
+
+            <!-- 尺寸 -->
+            <div>
+              <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">图片尺寸</label>
+              <select id="sbSize" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+                <option value="1536x1024">3:2 横版（推荐，适合文章配图）</option>
+                <option value="1024x1024">1:1 正方形</option>
+                <option value="1024x1536">2:3 竖版</option>
+                <option value="1792x1024">16:9 宽屏</option>
+              </select>
+            </div>
+
+            <!-- 模型 -->
+            <div>
+              <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">模型</label>
+              <select id="sbModel" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+                <option value="dall-e-3">DALL-E 3（高质量）</option>
+                <option value="dall-e-2">DALL-E 2（快速）</option>
+              </select>
+            </div>
+
+            <!-- 质量 -->
+            <div>
+              <label style="font-size:13px;color:var(--text-dim);display:block;margin-bottom:6px">质量</label>
+              <select id="sbQuality" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px">
+                <option value="standard">标准</option>
+                <option value="hd">高清（费用更高）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 生成按钮 -->
+        <button id="sbGenBtn" class="btn" onclick="doStoryboard()"
+          style="padding:14px;font-size:15px;font-weight:600;background:linear-gradient(135deg,#f093fb,#f5576c);color:#fff;border:none;border-radius:12px;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s">
+          📖 开始分镜生成
+        </button>
+
+        <!-- 使用提示 -->
+        <div class="glass" style="padding:20px">
+          <div style="font-size:13px;color:var(--text-dim);line-height:1.8">
+            <div style="font-weight:600;color:var(--text);margin-bottom:8px">💡 使用说明</div>
+            <ul style="margin:0;padding-left:18px">
+              <li>粘贴文章后 AI 自动分析，提取画面场景</li>
+              <li>生成前会预览场景列表，可调整最大张数（合并相似场景）</li>
+              <li>每个场景显示：原文摘录 · 场景描述 · 生成图片</li>
+              <li>完成后可导出 HTML 分镜报告（含全部图文）</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右栏：分镜结果 -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+
+        <!-- 进度状态 -->
+        <div id="sbProgress" class="glass" style="padding:20px 24px;display:none">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <div class="spinner" style="width:20px;height:20px;border-width:2px;flex-shrink:0"></div>
+            <span id="sbProgressText" style="font-size:14px;color:var(--text-dim)">正在处理...</span>
+          </div>
+          <div style="background:var(--bg);border-radius:8px;height:8px;overflow:hidden">
+            <div id="sbProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#f093fb,#f5576c);border-radius:8px;transition:width .4s ease"></div>
+          </div>
+          <div id="sbProgressCount" style="font-size:12px;color:var(--text-dim);margin-top:8px;text-align:right">0 / 0</div>
+        </div>
+
+        <!-- 完成统计 -->
+        <div id="sbSummary" style="display:none">
+          <div class="glass" style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <span id="sbSummaryText" style="font-size:14px;font-weight:600;color:var(--green)"></span>
+            <button class="btn" onclick="sbExportHTML()"
+              style="padding:6px 14px;font-size:13px;background:var(--primary);color:#fff;border:none;border-radius:8px;cursor:pointer">
+              📥 导出分镜报告
+            </button>
+          </div>
+        </div>
+
+        <!-- 场景卡片列表 -->
+        <div id="sbSceneList" style="display:flex;flex-direction:column;gap:16px"></div>
+
+        <!-- 占位提示 -->
+        <div id="sbPlaceholder" class="glass" style="padding:60px;text-align:center">
+          <div style="font-size:48px;margin-bottom:16px">📖</div>
+          <p style="color:var(--text-dim);font-size:14px;line-height:1.8">
+            粘贴文章，AI 自动提取场景<br>逐一生成对应配图
+          </p>
+        </div>
+      </div>
+    </div>
+  </div><!-- /imgPanel-storyboard -->
+
+</div><!-- /外层容器 -->
 
 <style>
+/* 模式切换按钮 */
+.img-mode-btn {
+  padding: 7px 18px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-weight: 500;
+}
+.img-mode-btn:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+.img-mode-btn.active {
+  border-color: var(--primary);
+  background: rgba(102,126,234,0.12);
+  color: var(--primary-light);
+  font-weight: 600;
+}
+
 /* 图片卡片 */
 .img-card {
   position: relative;
@@ -233,5 +388,97 @@
   border-color: var(--primary);
   background: rgba(102,126,234,0.12);
   box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* 分镜场景卡片 */
+.sb-card {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  overflow: hidden;
+  transition: box-shadow 0.2s;
+}
+.sb-card:hover {
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+}
+.sb-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.sb-scene-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg,#f093fb,#f5576c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sb-scene-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sb-card-body {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 0;
+}
+.sb-text-col {
+  padding: 16px 18px;
+  border-right: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+.sb-text-col .excerpt-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary-light);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.sb-img-col {
+  position: relative;
+  background: var(--bg);
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sb-img-col img {
+  width: 100%;
+  display: block;
+  cursor: pointer;
+}
+.sb-img-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.sb-img-error {
+  padding: 20px;
+  text-align: center;
+  color: var(--red);
+  font-size: 13px;
+}
+@media (max-width: 700px) {
+  .sb-card-body {
+    grid-template-columns: 1fr;
+  }
+  .sb-text-col {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
 }
 </style>

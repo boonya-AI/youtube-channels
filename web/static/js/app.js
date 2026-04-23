@@ -457,6 +457,8 @@ function fillSettingsForm(data){
   $('llmDeepSeekKey').value = llm.deepseek_api_key || '';
   $('llmDeepSeekBaseUrl').value = llm.deepseek_base_url || '';
   $('llmGoogleKey').value = llm.google_api_key || '';
+  $('llmSiliconFlowKey').value = llm.siliconflow_api_key || '';
+  $('llmSiliconFlowBaseUrl').value = llm.siliconflow_base_url || '';
   $('llmModel').value = llm.model || '';
   onLLMProviderChange();
 
@@ -490,6 +492,7 @@ function onLLMProviderChange(){
     openai: $('llmOpenAIGroup'),
     deepseek: $('llmDeepSeekGroup'),
     google: $('llmGoogleGroup'),
+    siliconflow: $('llmSiliconFlowGroup'),
   };
   Object.values(groups).forEach(g=>{ if(g) g.style.display='none'; });
   if(groups[provider]) groups[provider].style.display='block';
@@ -500,6 +503,7 @@ function onLLMProviderChange(){
     openai: '使用 GPT 系列，也支持兼容 OpenAI 接口的代理服务',
     deepseek: '使用 DeepSeek 系列，性价比较高，支持中文优化',
     google: '使用 Gemini 系列，有免费额度',
+    siliconflow: '硅基流动，国内平台，支持 FLUX/SD3 文生图，注册送免费额度',
   };
   $('llmProviderHint').textContent = hints[provider] || '';
 
@@ -509,6 +513,7 @@ function onLLMProviderChange(){
     openai: '如 gpt-4o / gpt-4o-mini',
     deepseek: '如 deepseek-chat / deepseek-reasoner',
     google: '如 gemini-2.0-flash / gemini-2.5-pro',
+    siliconflow: '如 deepseek-ai/DeepSeek-V3 / Qwen/Qwen2.5-72B-Instruct',
   };
   $('llmModelHint').textContent = modelHints[provider] || '';
 }
@@ -554,6 +559,8 @@ async function saveSettings(section){
       deepseek_api_key: $('llmDeepSeekKey').value,
       deepseek_base_url: $('llmDeepSeekBaseUrl').value,
       google_api_key: $('llmGoogleKey').value,
+      siliconflow_api_key: $('llmSiliconFlowKey').value,
+      siliconflow_base_url: $('llmSiliconFlowBaseUrl').value,
       model: $('llmModel').value,
     };
   } else if(section==='tts'){
@@ -1184,6 +1191,8 @@ function initImageTab(){
 
       // 渲染风格卡片
       imgRenderStyles();
+      // 如果分镜面板已显示，也同步填充风格下拉
+      sbPopulateStyles();
     })
     .catch(() => {});
 
@@ -1364,7 +1373,428 @@ function imgDownloadImage(index){
   }
 }
 
-/* ════════════════ 初始化 ════════════════ */
+
+/* ════════════════ 文章分镜 ════════════════ */
+
+// 切换单图/分镜模式
+function switchImgMode(mode){
+  document.getElementById('imgPanel-single').style.display  = mode === 'single'     ? '' : 'none';
+  document.getElementById('imgPanel-storyboard').style.display = mode === 'storyboard' ? '' : 'none';
+  document.querySelectorAll('.img-mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.id === 'imgModeBtn-' + mode);
+  });
+  // 切换到分镜时初始化风格下拉
+  if(mode === 'storyboard') sbPopulateStyles();
+}
+
+// 填充风格下拉（复用 _imgStyles）
+function sbPopulateStyles(){
+  const sel = document.getElementById('sbStyle');
+  if(!sel || !_imgStyles || !Object.keys(_imgStyles).length) return;
+  if(sel.options.length > 0) return; // 已经填充过
+  Object.entries(_imgStyles).forEach(([key, label]) => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = label;
+    if(key === 'cinematic') opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+// 字数统计
+function sbUpdateCharCount(){
+  const ta = document.getElementById('sbArticle');
+  const el = document.getElementById('sbCharCount');
+  if(ta && el) el.textContent = ta.value.length + ' 字';
+}
+
+// 当前 SSE 实例（用于取消）
+let _sbEventSource = null;
+let _sbTotal = 0;
+let _sbDone = 0;
+// 已完成的场景数据（用于导出）
+let _sbScenes = [];
+// 预分析缓存（用户确认后直接使用，无需再次调用 LLM）
+let _sbPreviewScenes = null;
+
+/**
+ * 第一步：预分析 — 调用 preview 接口获取场景列表，弹出确认弹窗
+ */
+async function doStoryboard(){
+  const article = (document.getElementById('sbArticle')?.value || '').trim();
+  if(!article){ showToast('请先粘贴文章内容'); return; }
+  if(article.length < 50){ showToast('文章太短，至少 50 字'); return; }
+
+  const btn = document.getElementById('sbGenBtn');
+  if(btn){ btn.disabled = true; btn.textContent = '🧠 正在分析文章...'; }
+
+  // 如果没有缓存的预分析结果，先调 preview
+  if(!_sbPreviewScenes){
+    try {
+      const resp = await fetch('/api/tools/image/storyboard/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ article }),
+      });
+      if(!resp.ok){
+        const err = await resp.json().catch(() => ({detail: resp.statusText}));
+        throw new Error(err.detail || '预分析失败');
+      }
+      const data = await resp.json();
+      _sbPreviewScenes = data.scenes;
+    } catch(e){
+      showToast('❌ ' + e.message);
+      if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+      return;
+    }
+  }
+
+  if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+
+  // 弹出确认弹窗
+  showSbConfirmModal(_sbPreviewScenes);
+}
+
+/**
+ * 显示确认弹窗：场景列表 + 最大张数调节
+ */
+function showSbConfirmModal(scenes){
+  const total = scenes.length;
+  const defaultMax = total;
+  const minMax = 3;
+
+  // 生成场景预览列表
+  const sceneListHtml = scenes.map((s, i) =>
+    `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;${i < total - 1 ? 'border-bottom:1px solid var(--border)' : ''}">
+      <span style="color:var(--text-dim);font-size:12px;min-width:28px">${s.index}.</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;margin-bottom:2px">${escHtml(s.scene || '场景 ' + s.index)}</div>
+        <div style="font-size:12px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(s.excerpt || '')}</div>
+      </div>
+    </div>`
+  ).join('');
+
+  // 创建弹窗
+  const overlay = document.createElement('div');
+  overlay.id = 'sbConfirmOverlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px';
+  overlay.innerHTML = `
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:560px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
+      <!-- 头部 -->
+      <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border);flex-shrink:0">
+        <div style="font-size:16px;font-weight:700;margin-bottom:6px">🎬 场景预览</div>
+        <div style="font-size:13px;color:var(--text-dim)">AI 分析文章后识别出 <span id="sbModalTotal" style="color:var(--primary);font-weight:700">${total}</span> 个画面场景，将逐一生成对应配图</div>
+      </div>
+      <!-- 场景列表 -->
+      <div style="padding:16px 24px;overflow-y:auto;flex:1">${sceneListHtml}</div>
+      <!-- 底部控制栏 -->
+      <div style="padding:16px 24px;border-top:1px solid var(--border);flex-shrink:0">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+          <label style="font-size:13px;color:var(--text-dim);white-space:nowrap">最大张数</label>
+          <div style="display:flex;align-items:center;gap:10px;flex:1">
+            <button id="sbMaxMinus" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center">−</button>
+            <input id="sbMaxInput" type="number" value="${defaultMax}" min="${minMax}" max="${total}"
+              style="width:64px;text-align:center;padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:15px;font-weight:600">
+            <button id="sbMaxPlus" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center">+</button>
+            <span style="font-size:12px;color:var(--text-dim)">（超出部分将合并或截断）</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button id="sbModalCancel" style="padding:9px 20px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text-dim);font-size:13px;cursor:pointer">取消</button>
+          <button id="sbModalConfirm" style="padding:9px 28px;border-radius:10px;border:none;background:linear-gradient(135deg,#f093fb,#f5576c);color:#fff;font-size:14px;font-weight:600;cursor:pointer">确认生成</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  // 绑定事件
+  const maxInput = document.getElementById('sbMaxInput');
+  const totalSpan = document.getElementById('sbModalTotal');
+
+  const updateMaxHint = () => {
+    const val = parseInt(maxInput.value) || defaultMax;
+    totalSpan.textContent = Math.min(val, total);
+  };
+  maxInput.addEventListener('input', updateMaxHint);
+  document.getElementById('sbMaxMinus').addEventListener('click', () => {
+    const cur = parseInt(maxInput.value) || defaultMax;
+    maxInput.value = Math.max(minMax, cur - 1);
+    updateMaxHint();
+  });
+  document.getElementById('sbMaxPlus').addEventListener('click', () => {
+    const cur = parseInt(maxInput.value) || defaultMax;
+    maxInput.value = Math.min(total, cur + 1);
+    updateMaxHint();
+  });
+
+  document.getElementById('sbModalCancel').addEventListener('click', () => {
+    _sbPreviewScenes = null;
+    overlay.remove();
+  });
+
+  document.getElementById('sbModalConfirm').addEventListener('click', () => {
+    const maxScenes = Math.min(Math.max(parseInt(maxInput.value) || defaultMax, minMax), total);
+    overlay.remove();
+    // 启动正式生成
+    _startStoryboardGeneration(maxScenes);
+  });
+
+  // 点击遮罩关闭
+  overlay.addEventListener('click', (e) => {
+    if(e.target === overlay){
+      _sbPreviewScenes = null;
+      overlay.remove();
+    }
+  });
+}
+
+/**
+ * 第二步：正式生成 — 带 SSE 流式进度
+ */
+async function _startStoryboardGeneration(maxScenes){
+  const article = (document.getElementById('sbArticle')?.value || '').trim();
+  const style   = document.getElementById('sbStyle')?.value   || 'cinematic';
+  const size    = document.getElementById('sbSize')?.value    || '1536x1024';
+  const model   = document.getElementById('sbModel')?.value   || 'dall-e-3';
+  const quality = document.getElementById('sbQuality')?.value || 'standard';
+
+  // 重置 UI
+  _sbTotal = 0; _sbDone = 0; _sbScenes = [];
+  const sceneList  = document.getElementById('sbSceneList');
+  const placeholder = document.getElementById('sbPlaceholder');
+  const summary    = document.getElementById('sbSummary');
+  const progress   = document.getElementById('sbProgress');
+  if(sceneList)   sceneList.innerHTML = '';
+  if(placeholder) placeholder.style.display = 'none';
+  if(summary)     summary.style.display = 'none';
+  if(progress)    progress.style.display = '';
+  sbSetProgress(0, 0, '🎨 准备生成图片...');
+
+  // 使用缓存的场景数据（如 maxScenes 小于总数则截断）
+  const scenesToUse = maxScenes >= (_sbPreviewScenes || []).length
+    ? _sbPreviewScenes
+    : _sbPreviewScenes.slice(0, maxScenes).map((s, i) => ({ ...s, index: i + 1 }));
+
+  const btn = document.getElementById('sbGenBtn');
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
+
+  // 关闭旧 SSE
+  if(_sbEventSource){ _sbEventSource.close(); _sbEventSource = null; }
+
+  let reader;
+  try {
+    const resp = await fetch('/api/tools/image/storyboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ article, style, size, model, quality, max_scenes: maxScenes, scenes: scenesToUse }),
+    });
+    if(!resp.ok){
+      const err = await resp.json().catch(() => ({detail: resp.statusText}));
+      throw new Error(err.detail || '请求失败');
+    }
+    reader = resp.body.getReader();
+  } catch(e){
+    sbSetProgress(0, 0, '❌ ' + e.message);
+    if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+    return;
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const processLine = (line) => {
+    if(!line.startsWith('data:')) return;
+    const raw = line.slice(5).trim();
+    if(!raw) return;
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+
+    if(msg.type === 'progress'){
+      sbSetProgress(0, 0, msg.message);
+
+    } else if(msg.type === 'scenes'){
+      _sbTotal = msg.total;
+      sbSetProgress(0, _sbTotal, `✅ 共 ${_sbTotal} 个场景，开始生成图片...`);
+      msg.scenes.forEach(s => sbRenderCard(s, null, 'loading'));
+
+    } else if(msg.type === 'generating'){
+      _sbTotal = msg.total;
+      sbSetProgress(msg.current - 1, _sbTotal, `🎨 正在生成场景 ${msg.current}/${_sbTotal}：${msg.scene}`);
+
+    } else if(msg.type === 'done'){
+      _sbDone++;
+      _sbTotal = msg.total;
+      _sbScenes.push(msg);
+      sbSetProgress(msg.current, _sbTotal, `✅ 场景 ${msg.current}/${_sbTotal} 完成`);
+      sbUpdateCard(msg.index, msg.image, null);
+
+    } else if(msg.type === 'img_error'){
+      _sbDone++;
+      sbUpdateCard(msg.index, null, msg.error);
+      sbSetProgress(msg.current, _sbTotal, `⚠️ 场景 ${msg.current} 生成失败，继续...`);
+
+    } else if(msg.type === 'error'){
+      sbSetProgress(0, 0, '❌ ' + msg.message);
+      if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+
+    } else if(msg.type === 'complete'){
+      if(progress) progress.style.display = 'none';
+      if(summary){
+        summary.style.display = '';
+        const sumText = document.getElementById('sbSummaryText');
+        if(sumText) sumText.textContent = `🎉 全部完成！共生成 ${msg.total} 个场景`;
+      }
+      if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+      // 生成完成后清除缓存
+      _sbPreviewScenes = null;
+    }
+  };
+
+  // 读取流
+  try {
+    while(true){
+      const { done, value } = await reader.read();
+      if(done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      lines.forEach(processLine);
+    }
+    if(buffer.trim()) processLine(buffer.trim());
+  } catch(e){
+    sbSetProgress(0, 0, '❌ 连接中断：' + e.message);
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
+  }
+}
+
+function sbSetProgress(current, total, text){
+  const pText  = document.getElementById('sbProgressText');
+  const pBar   = document.getElementById('sbProgressBar');
+  const pCount = document.getElementById('sbProgressCount');
+  if(pText)  pText.textContent  = text;
+  if(pCount) pCount.textContent = total > 0 ? `${current} / ${total}` : '';
+  if(pBar)   pBar.style.width   = total > 0 ? Math.round(current / total * 100) + '%' : '0%';
+}
+
+function sbRenderCard(scene, imgData, state){
+  const list = document.getElementById('sbSceneList');
+  if(!list) return;
+  const idx = scene.index;
+  const div = document.createElement('div');
+  div.className = 'sb-card';
+  div.id = 'sb-card-' + idx;
+  div.innerHTML = `
+    <div class="sb-card-header">
+      <div class="sb-scene-num">${idx}</div>
+      <span class="sb-scene-title">${escHtml(scene.scene || '场景 ' + idx)}</span>
+    </div>
+    <div class="sb-card-body">
+      <div class="sb-text-col">
+        <div class="excerpt-label">📝 原文摘录</div>
+        <div>${escHtml(scene.excerpt || '')}</div>
+      </div>
+      <div class="sb-img-col" id="sb-img-col-${idx}">
+        <div class="sb-img-placeholder">
+          <div class="spinner" style="width:24px;height:24px;border-width:2px"></div>
+          <span>生成中...</span>
+        </div>
+      </div>
+    </div>`;
+  list.appendChild(div);
+}
+
+function sbUpdateCard(idx, imgData, error){
+  const col = document.getElementById('sb-img-col-' + idx);
+  if(!col) return;
+  if(error){
+    col.innerHTML = `<div class="sb-img-error">⚠️ 生成失败<br><small>${escHtml(error)}</small></div>`;
+    return;
+  }
+  if(!imgData) return;
+  const src = imgData.url
+    ? imgData.url
+    : (imgData.b64_json ? 'data:image/png;base64,' + imgData.b64_json : '');
+  if(!src){ col.innerHTML = '<div class="sb-img-error">图片 URL 为空</div>'; return; }
+
+  const revisedHtml = imgData.revised_prompt
+    ? `<div style="padding:10px 14px;background:var(--bg);font-size:11px;color:var(--text-dim);line-height:1.6;border-top:1px solid var(--border)">${escHtml(imgData.revised_prompt)}</div>`
+    : '';
+
+  col.innerHTML = `
+    <div style="width:100%">
+      <img src="${src}" alt="场景图片" onclick="window.open('${src}','_blank')" title="点击放大">
+      <div style="display:flex;gap:6px;padding:8px 10px;background:var(--bg);border-top:1px solid var(--border)">
+        <a href="${src}" download="scene-${idx}.png"
+          style="flex:1;padding:5px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;text-decoration:none;cursor:pointer">
+          ⬇️ 下载
+        </a>
+        <button onclick="window.open('${src}','_blank')"
+          style="flex:1;padding:5px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">
+          🔍 查看原图
+        </button>
+      </div>
+      ${revisedHtml}
+    </div>`;
+}
+
+// 导出 HTML 分镜报告
+function sbExportHTML(){
+  if(!_sbScenes.length){ showToast('没有可导出的场景'); return; }
+
+  const rows = _sbScenes.map(s => {
+    const src = s.image?.url || (s.image?.b64_json ? 'data:image/png;base64,' + s.image.b64_json : '');
+    return `<tr>
+      <td style="padding:12px;vertical-align:top;width:40px;text-align:center;font-weight:700;font-size:18px;color:#764ba2">${s.index}</td>
+      <td style="padding:12px;vertical-align:top;min-width:200px">
+        <div style="font-weight:600;color:#333;margin-bottom:6px">${escHtml(s.scene || '')}</div>
+        <div style="color:#555;font-size:13px;line-height:1.8">${escHtml(s.excerpt || '')}</div>
+      </td>
+      <td style="padding:12px;vertical-align:top">
+        ${src ? `<img src="${src}" style="max-width:400px;width:100%;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.1)" />` : '<em style="color:#aaa">图片生成失败</em>'}
+      </td>
+    </tr>`;
+  }).join('');
+
+  const article = (document.getElementById('sbArticle')?.value || '').slice(0, 100);
+  const now = new Date().toLocaleString('zh-CN');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>文章分镜报告</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:960px;margin:40px auto;padding:0 20px;color:#333}
+  h1{font-size:22px;color:#764ba2;margin-bottom:4px}
+  .meta{color:#999;font-size:13px;margin-bottom:24px}
+  table{width:100%;border-collapse:collapse}
+  tr{border-bottom:1px solid #eee}
+  tr:last-child{border-bottom:none}
+</style>
+</head><body>
+<h1>📖 文章分镜报告</h1>
+<div class="meta">生成时间：${now} &nbsp;|&nbsp; 共 ${_sbScenes.length} 个场景</div>
+<div style="padding:12px 16px;background:#f9f9f9;border-left:3px solid #764ba2;font-size:13px;color:#666;margin-bottom:24px;border-radius:0 8px 8px 0">
+  ${escHtml(article)}${article.length >= 100 ? '...' : ''}
+</div>
+<table>${rows}</table>
+</body></html>`;
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '分镜报告_' + Date.now() + '.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  showToast('✅ 分镜报告已导出');
+}
+
+function escHtml(str){
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+
 (function init(){
   // Loading overlay
   document.body.insertAdjacentHTML('beforeend', '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px"><div class="spinner" style="width:40px;height:40px;border-width:3px"></div><div style="color:var(--text-dim);font-size:14px">正在连接服务器...</div></div>');

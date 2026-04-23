@@ -5,6 +5,7 @@ LLM Provider 抽象层 — 统一接口调用多种大模型
   - openai: GPT 系列 / 兼容接口（openai SDK，支持自定义 base_url）
   - google: Gemini 系列（google-generativeai SDK）
   - deepseek: DeepSeek 系列（openai SDK + 自定义 base_url）
+  - siliconflow: 硅基流动（openai SDK + 自定义 base_url，支持文生图）
 
 配置方式：
   环境变量 LLM_PROVIDER 决定使用哪个 provider（默认 anthropic）
@@ -124,6 +125,12 @@ class OpenAICompatibleProvider(LLMProvider):
             if not api_key:
                 raise KeyError("DEEPSEEK_API_KEY 未配置，请在设置中填入")
             return api_key, base_url
+        elif self.provider_name == "siliconflow":
+            api_key = os.environ.get("SILICONFLOW_API_KEY", "")
+            base_url = os.environ.get("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1")
+            if not api_key:
+                raise KeyError("SILICONFLOW_API_KEY 未配置，请在设置中填入")
+            return api_key, base_url
         else:
             # openai 或其他兼容接口
             api_key = os.environ.get("OPENAI_API_KEY", "")
@@ -142,6 +149,8 @@ class OpenAICompatibleProvider(LLMProvider):
         if model.startswith("claude"):
             if self.provider_name == "deepseek":
                 model = "deepseek-chat"
+            elif self.provider_name == "siliconflow":
+                model = "deepseek-ai/DeepSeek-V3"
             else:
                 model = "gpt-4o"
 
@@ -199,7 +208,7 @@ def get_llm_provider(config: dict = None) -> LLMProvider:
     根据 LLM_PROVIDER 环境变量返回对应的 LLM Provider 实例。
     默认使用 anthropic（保持向后兼容）。
 
-    支持: anthropic / openai / deepseek / google
+    支持: anthropic / openai / deepseek / siliconflow / google
     """
     provider_name = os.environ.get("LLM_PROVIDER", "anthropic").lower().strip()
 
@@ -207,6 +216,7 @@ def get_llm_provider(config: dict = None) -> LLMProvider:
         "anthropic": AnthropicProvider,
         "openai": OpenAICompatibleProvider,
         "deepseek": lambda: OpenAICompatibleProvider("deepseek"),
+        "siliconflow": lambda: OpenAICompatibleProvider("siliconflow"),
         "google": GoogleProvider,
     }
 

@@ -20,7 +20,7 @@ from typing import Optional
 
 import yaml
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -479,6 +479,8 @@ def api_get_settings():
             "google_api_key": _mask_value("GOOGLE_API_KEY", env.get("GOOGLE_API_KEY", "")),
             "deepseek_api_key": _mask_value("DEEPSEEK_API_KEY", env.get("DEEPSEEK_API_KEY", "")),
             "deepseek_base_url": env.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+            "siliconflow_api_key": _mask_value("SILICONFLOW_API_KEY", env.get("SILICONFLOW_API_KEY", "")),
+            "siliconflow_base_url": env.get("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1"),
         },
         "tts": {
             "provider": "",  # 从 config.yaml 读
@@ -545,6 +547,10 @@ def api_update_settings(body: SettingsUpdate):
             env_updates["DEEPSEEK_API_KEY"] = data["deepseek_api_key"]
         if "deepseek_base_url" in data:
             env_updates["DEEPSEEK_BASE_URL"] = data["deepseek_base_url"]
+        if "siliconflow_api_key" in data and not data["siliconflow_api_key"].startswith("****"):
+            env_updates["SILICONFLOW_API_KEY"] = data["siliconflow_api_key"]
+        if "siliconflow_base_url" in data:
+            env_updates["SILICONFLOW_BASE_URL"] = data["siliconflow_base_url"]
         if "model" in data:
             # 写入所有频道 config.yaml 的 ai.model
             for ch in _list_channels():
@@ -1416,6 +1422,210 @@ async def api_image_generate(
         raise HTTPException(500, "生成结果为空，请检查描述或重试")
 
     return {"images": images, "model": model, "style": style, "prompt_used": full_prompt}
+
+
+# ═══════════════════════════════ 文章分镜（逐场景生成）API ═══════════════════════════════
+
+STORYBOARD_SYSTEM = """你是一位专业的影视分镜师。用户会给你一段文章，你需要将文章拆解成若干个视觉场景。
+
+请按以下要求输出 JSON 数组，每个元素代表一个场景：
+[
+  {
+    "index": 1,
+    "excerpt": "文章中对应的原文片段（1~3句话）",
+    "scene": "场景的简短中文描述（15字以内）",
+    "prompt": "该场景的英文画面描述，用于AI生图，要具体生动（不超过120字）"
+  },
+  ...
+]
+
+要求：
+1. 场景数量控制在 4~12 个之间（根据文章长度自动判断）
+2. 每个场景的 prompt 必须是英文，具体描述画面构成、主体、环境、光线等
+3. excerpt 要是文章中真实存在的原文
+4. 不要添加任何 JSON 以外的内容
+
+请直接输出 JSON 数组，不要有任何前缀或后缀。"""
+
+
+def _parse_scenes(scenes_raw: str):
+    """从 LLM 返回中提取场景 JSON 数组"""
+    s = scenes_raw.find("[")
+    e = scenes_raw.rfind("]") + 1
+    if s < 0 or e <= s:
+        return None
+    return json.loads(scenes_raw[s:e])
+
+
+def _build_storyboard_prompt(article: str, max_scenes: int = 12) -> str:
+    """构建场景拆解的 prompt，根据 max_scenes 调整指导"""
+    base = f"请将以下文章拆解为视觉场景：\n\n{article}"
+    if max_scenes < 12:
+        base += f"\n\n注意：用户希望将场景控制在 {max_scenes} 个以内，请适当合并相似或过渡性的场景。"
+    return base
+
+
+async def _analyze_scenes(article: str, max_scenes: int = 12):
+    """调用 LLM 拆解场景，返回 scenes 列表"""
+    from llm_provider import get_llm_provider
+    loop = asyncio.get_event_loop()
+    llm = get_llm_provider()
+    prompt = _build_storyboard_prompt(article, max_scenes)
+    scenes_raw = await loop.run_in_executor(
+        None,
+        lambda: llm.chat(
+            prompt=prompt,
+            system_prompt=STORYBOARD_SYSTEM,
+            config={},
+            max_tokens=4000,
+        )
+    )
+    scenes = _parse_scenes(scenes_raw)
+    if scenes is None:
+        raise ValueError("LLM 返回格式异常，无法解析场景列表")
+    return scenes
+
+
+@app.post("/api/tools/image/storyboard/preview")
+async def api_image_storyboard_preview(request: Request):
+    """
+    文章分镜预分析：只拆解场景，不生成图片。
+    返回场景列表和预估信息，前端用于确认弹窗。
+    """
+    body = await request.json()
+    article = (body.get("article") or "").strip()
+    if not article:
+        raise HTTPException(400, "文章内容不能为空")
+    if len(article) > 20000:
+        raise HTTPException(400, f"文章过长（{len(article)} 字），最多 20000 字")
+
+    try:
+        scenes = await _analyze_scenes(article)
+    except Exception as ex:
+        raise HTTPException(500, f"场景分析失败：{ex}")
+
+    if not scenes:
+        raise HTTPException(500, "未能识别出任何场景，请检查文章内容")
+
+    return {
+        "total": len(scenes),
+        "scenes": scenes,
+        "cost_hint": f"约 {len(scenes)} 张图片",
+    }
+
+
+@app.post("/api/tools/image/storyboard")
+async def api_image_storyboard(request: Request):
+    """
+    文章分镜（正式生成）：
+    1. 用 LLM 将文章拆解为若干场景（JSON）
+    2. 逐场景生成图片
+    3. SSE 流式推送进度：每完成一个场景就推送一条
+
+    请求 body（JSON）:
+      {
+        "article": "...",   # 文章正文
+        "style": "cinematic",
+        "size": "1536x1024",
+        "quality": "standard",
+        "model": "dall-e-3",
+        "max_scenes": 12,   # 最大场景数（前端确认后传入）
+        "scenes": [...]     # 预分析返回的场景列表（可选，跳过再次分析）
+      }
+    """
+    body = await request.json()
+    article = (body.get("article") or "").strip()
+    style = body.get("style", "cinematic")
+    size = body.get("size", "1536x1024")
+    quality = body.get("quality", "standard")
+    img_model = body.get("model", "dall-e-3")
+    max_scenes = body.get("max_scenes", 12)
+    preloaded_scenes = body.get("scenes")
+
+    if not article:
+        raise HTTPException(400, "文章内容不能为空")
+    if len(article) > 20000:
+        raise HTTPException(400, f"文章过长（{len(article)} 字），最多 20000 字")
+
+    api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_IMAGE_KEY")
+    if not api_key:
+        raise HTTPException(400, "未配置 OPENAI_API_KEY，请在 ⚙️ 设置中填写")
+
+    base_url = os.environ.get("OPENAI_BASE_URL") or None
+
+    style_info = IMAGE_STYLES.get(style)
+    style_suffix = style_info["suffix"] if style_info else ""
+
+    async def event_stream():
+        loop = asyncio.get_event_loop()
+
+        # Step 1: 场景拆解（使用预传的或重新分析）
+        yield f"data: {json.dumps({'type':'progress','message':'🧠 正在准备场景...'}, ensure_ascii=False)}\n\n"
+
+        try:
+            if preloaded_scenes and isinstance(preloaded_scenes, list) and len(preloaded_scenes) > 0:
+                scenes = preloaded_scenes
+            else:
+                scenes = await _analyze_scenes(article, max_scenes)
+
+            # 如果有 max_scenes 限制，截断
+            if len(scenes) > max_scenes:
+                scenes = scenes[:max_scenes]
+                # 重新编号
+                for i, s in enumerate(scenes):
+                    s["index"] = i + 1
+        except Exception as ex:
+            yield f"data: {json.dumps({'type':'error','message':f'场景拆解失败：{ex}'}, ensure_ascii=False)}\n\n"
+            return
+
+        total = len(scenes)
+        yield f"data: {json.dumps({'type':'scenes','total':total,'scenes':scenes}, ensure_ascii=False)}\n\n"
+
+        # Step 2: 逐场景生成图片
+        def _gen_image(prompt_en: str):
+            from openai import OpenAI
+            client = OpenAI(api_key=api_key, base_url=base_url)
+            full_prompt = prompt_en.rstrip() + style_suffix
+            kwargs = {
+                "model": img_model,
+                "prompt": full_prompt[:4000],
+                "n": 1,
+                "size": size,
+            }
+            if img_model == "dall-e-3":
+                kwargs["quality"] = quality
+            resp = client.images.generate(**kwargs)
+            item = resp.data[0]
+            return {
+                "url": item.url or "",
+                "b64_json": item.b64_json or "",
+                "revised_prompt": getattr(item, "revised_prompt", ""),
+                "full_prompt": full_prompt[:200],
+            }
+
+        for i, scene in enumerate(scenes):
+            idx = scene.get("index", i + 1)
+            prompt_en = scene.get("prompt", "")
+            scene_title = scene.get("scene", f"场景 {idx}")
+
+            yield f"data: {json.dumps({'type':'generating','index':idx,'scene':scene_title,'current':i+1,'total':total}, ensure_ascii=False)}\n\n"
+
+            try:
+                img_result = await loop.run_in_executor(None, lambda p=prompt_en: _gen_image(p))
+                yield f"data: {json.dumps({'type':'done','index':idx,'scene':scene_title,'excerpt':scene.get('excerpt',''),'prompt':prompt_en,'image':img_result,'current':i+1,'total':total}, ensure_ascii=False)}\n\n"
+            except Exception as ex:
+                yield f"data: {json.dumps({'type':'img_error','index':idx,'scene':scene_title,'error':str(ex),'current':i+1,'total':total}, ensure_ascii=False)}\n\n"
+
+        yield f"data: {json.dumps({'type':'complete','total':total}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 # ═══════════════════════════════ 静态文件（前端 HTML） ═══════════════════════════════

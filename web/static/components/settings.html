@@ -24,6 +24,7 @@
                 <option value="openai">OpenAI (GPT)</option>
                 <option value="deepseek">DeepSeek</option>
                 <option value="google">Google (Gemini)</option>
+                <option value="siliconflow">硅基流动 SiliconFlow</option>
               </select>
               <div class="form-hint" id="llmProviderHint">选择你使用的 AI 模型提供商，不同提供商需要不同的 API Key</div>
             </div>
@@ -54,6 +55,15 @@
               <label>Google API Key</label>
               <input type="text" id="llmGoogleKey" placeholder="AIza...">
               <div class="form-hint">从 <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a> 获取</div>
+            </div>
+
+            <div class="form-group" id="llmSiliconFlowGroup">
+              <label>SiliconFlow API Key</label>
+              <input type="text" id="llmSiliconFlowKey" placeholder="sk-...">
+              <div class="form-hint">从 <a href="https://cloud.siliconflow.cn/" target="_blank">cloud.siliconflow.cn</a> 注册获取，注册送 ¥14 免费额度</div>
+              <label style="margin-top:10px">SiliconFlow Base URL <span class="form-optional">（可选）</span></label>
+              <input type="text" id="llmSiliconFlowBaseUrl" placeholder="https://api.siliconflow.cn/v1">
+              <div class="form-hint">默认 https://api.siliconflow.cn/v1，支持 FLUX / SD3 / cogview 等模型</div>
             </div>
 
             <div class="form-group">

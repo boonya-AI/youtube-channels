@@ -28,9 +28,9 @@ generate_topics.py → generate_script.py → synthesize_audio.py
 
 ### LLM 多模型支持（2026-04-18 新增）
 - 抽象层：`pipeline/llm_provider.py`
-- 支持 4 种 Provider：anthropic / openai / deepseek / google
+- 支持 5 种 Provider：anthropic / openai / deepseek / siliconflow / google
 - 通过环境变量 `LLM_PROVIDER` 切换（默认 anthropic）
-- 各 Provider 需要对应的环境变量：ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY / GOOGLE_API_KEY
+- 各 Provider 需要对应的环境变量：ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY / SILICONFLOW_API_KEY / GOOGLE_API_KEY
 - generate_topics.py 和 generate_script.py 已改用 llm_provider，不再直接 import anthropic
 - OpenAI 兼容接口支持自定义 base_url（OPENAI_BASE_URL / DEEPSEEK_BASE_URL）
 
