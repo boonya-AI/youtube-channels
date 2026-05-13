@@ -50,7 +50,7 @@ class LLMProvider:
         """
         raise NotImplementedError
 
-    def chat_json(self, prompt: str, system_prompt: str, config: dict, max_tokens: int = 8000) -> list | dict:
+    def chat_json(self, prompt: str, system_prompt: str, config: dict, max_tokens: int = 8000):
         """
         发送对话请求并解析 JSON 响应。
         自动从响应中提取 JSON 数组或对象。

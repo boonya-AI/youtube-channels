@@ -23,7 +23,7 @@
     </div>
   </div>
 
-  <!-- 步骤卡片 -->
+  <!-- 步骤卡片（7步） -->
   <div class="steps-grid">
     <div class="step-card glass" data-step="1">
       <div style="font-size:32px;margin-bottom:6px">🎯</div>
@@ -44,18 +44,24 @@
       <button class="btn btn-secondary" onclick="runStep('audio')" style="font-size:12px;padding:4px 12px">执行</button>
     </div>
     <div class="step-card glass" data-step="4">
+      <div style="font-size:32px;margin-bottom:6px">🖼️</div>
+      <div style="font-weight:600;margin-bottom:4px">分镜图</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_images.py</div>
+      <button class="btn btn-secondary" onclick="runStep('images')" style="font-size:12px;padding:4px 12px">执行</button>
+    </div>
+    <div class="step-card glass" data-step="5">
       <div style="font-size:32px;margin-bottom:6px">🎬</div>
       <div style="font-weight:600;margin-bottom:4px">视频</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">compose_video.py</div>
       <button class="btn btn-secondary" onclick="runStep('video')" style="font-size:12px;padding:4px 12px">执行</button>
     </div>
-    <div class="step-card glass" data-step="5">
+    <div class="step-card glass" data-step="6">
       <div style="font-size:32px;margin-bottom:6px">📤</div>
       <div style="font-weight:600;margin-bottom:4px">上传</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">upload.py</div>
       <button class="btn btn-secondary" onclick="runStep('upload')" style="font-size:12px;padding:4px 12px">执行</button>
     </div>
-    <div class="step-card glass" data-step="6">
+    <div class="step-card glass" data-step="7">
       <div style="font-size:32px;margin-bottom:6px">📊</div>
       <div style="font-weight:600;margin-bottom:4px">分析</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">analytics.py</div>
@@ -80,11 +86,164 @@
   </div>
 
   <!-- 日志区 -->
-  <div class="glass" style="padding:0;overflow:hidden">
+  <div class="glass" style="padding:0;overflow:hidden;margin-bottom:24px">
     <div style="padding:16px 20px;border-bottom:1px solid rgba(45,45,74,0.3);display:flex;align-items:center">
       <div style="font-weight:600;flex:1">执行日志</div>
       <div style="font-size:12px;color:var(--text-dim);font-family:monospace">实时流式输出</div>
     </div>
     <pre id="pipelineLog" style="margin:0;padding:20px;max-height:400px;overflow:auto;font-family:'Consolas','Monaco',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:var(--text);background:transparent">等待操作...</pre>
   </div>
+
+  <!-- ══════════ 分镜预览区 ══════════ -->
+  <div class="glass" style="padding:0;overflow:hidden">
+    <div style="padding:16px 20px;border-bottom:1px solid rgba(45,45,74,0.3);display:flex;align-items:center;gap:12px">
+      <div style="font-size:20px">🎞️</div>
+      <div style="font-weight:700;font-size:15px;flex:1">分镜预览</div>
+      <div style="font-size:12px;color:var(--text-dim)" id="storyboardMeta">尚未加载</div>
+      <button class="btn btn-secondary" onclick="loadStoryboard()" style="font-size:12px;padding:4px 14px">
+        🔍 加载预览
+      </button>
+    </div>
+
+    <!-- 加载中/空状态 -->
+    <div id="storyboardEmpty" style="padding:40px;text-align:center;color:var(--text-dim);font-size:14px">
+      请输入选题 ID 并点击「加载预览」查看分镜
+    </div>
+
+    <!-- 分镜卡片网格 -->
+    <div id="storyboardGrid" style="display:none;padding:20px">
+      <div id="storyboardCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px"></div>
+    </div>
+  </div>
 </div>
+
+<!-- ══════════ 分镜预览卡片样式 ══════════ -->
+<style>
+.shot-card {
+  background: rgba(26,26,46,0.9);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color .2s, box-shadow .2s;
+}
+.shot-card:hover {
+  border-color: rgba(99,102,241,0.5);
+  box-shadow: 0 4px 20px rgba(99,102,241,0.12);
+}
+.shot-img-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%; /* 16:9 */
+  background: #0a0a14;
+  overflow: hidden;
+}
+.shot-img-wrap img {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+.shot-img-placeholder {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.shot-img-placeholder .icon { font-size: 32px; }
+.shot-regen-btn {
+  position: absolute;
+  bottom: 8px; right: 8px;
+  background: rgba(0,0,0,0.7);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #fff;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .15s;
+  display: none;
+}
+.shot-card:hover .shot-regen-btn { display: block; }
+.shot-regen-btn:hover { background: rgba(99,102,241,0.7); }
+.shot-body {
+  padding: 12px 14px;
+}
+.shot-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary-light);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 6px;
+}
+.shot-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.shot-narration {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  margin-bottom: 8px;
+  max-height: 80px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.shot-visual {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.4;
+  font-style: italic;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shot-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: rgba(0,0,0,0.2);
+}
+.shot-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.shot-badge.ok   { background: rgba(34,197,94,0.15); color: var(--green); }
+.shot-badge.miss { background: rgba(239,68,68,0.12); color: var(--red); }
+.shot-audio-btn {
+  margin-left: auto;
+  font-size: 11px;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.shot-audio-btn:hover { border-color: var(--primary); color: var(--primary-light); }
+.shot-audio-btn.playing { border-color: var(--green); color: var(--green); }
+</style>

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 """
-视频合成器 - 将脚本、配音、素材、字幕、BGM 合成为完整视频
-支持 Pexels / Pixabay / 本地素材三路素材源
+视频合成器 - 将分镜图片、分段配音、字幕、BGM 合成为完整视频
+支持两种模式：
+  1. 分镜图片模式（新）：每个分镜一张 AI 生图 + 对应音频 → 图片+音频→片段→拼接
+  2. 视频素材模式（旧）：Pexels/Pixabay/本地素材（向后兼容）
 
 用法:
   python pipeline/compose_video.py --channel science-life --topic-id 001
@@ -25,7 +27,19 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
 
 load_dotenv()
-console = Console()
+
+# Windows GBK 编码修复（仅未包装时）
+import sys, io
+if sys.platform == "win32":
+    try:
+        if sys.stdout.encoding != 'utf-8':
+            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+        if sys.stderr.encoding != 'utf-8':
+            sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+console = Console(force_terminal=True)
 
 ROOT = Path(__file__).parent.parent
 
@@ -70,6 +84,281 @@ def find_script_file(channel: str, topic_id: str) -> Path:
     if not matches:
         raise FileNotFoundError(f"找不到选题 {topic_id} 的脚本文件")
     return matches[0]
+
+
+# ──────────────────────────── 分镜图片模式（新） ────────────────────────────
+
+def load_storyboard(channel: str, topic_id: str) -> dict | None:
+    """加载分镜元数据 JSON（generate_images.py 生成）"""
+    sb_path = ROOT / "channels" / channel / "images" / topic_id / "storyboard.json"
+    if sb_path.exists():
+        with open(sb_path, encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+def load_shot_images(channel: str, topic_id: str) -> list[tuple[int, Path]]:
+    """
+    扫描分镜图片目录，按 index 排序返回 [(index, image_path), ...]
+    """
+    images_dir = ROOT / "channels" / channel / "images" / topic_id
+    if not images_dir.exists():
+        return []
+
+    shots = []
+    for f in sorted(images_dir.iterdir()):
+        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and f.name != "storyboard.json":
+            # 文件名格式: 01_HOOK.jpg → 提取编号
+            try:
+                idx = int(f.name.split("_")[0])
+                shots.append((idx, f))
+            except ValueError:
+                continue
+    shots.sort(key=lambda x: x[0])
+    return shots
+
+
+def load_shot_audio_files(topic_id: str) -> list[tuple[int, Path]]:
+    """扫描各分镜的独立音频文件"""
+    # 遍历所有频道目录找到对应的 shots
+    channels_dir = ROOT / "channels"
+    for ch_dir in channels_dir.iterdir():
+        if not ch_dir.is_dir():
+            continue
+        shots_dir = ch_dir / "audio" / f"{topic_id}_shots"
+        if not shots_dir.exists():
+            continue
+        shots = []
+        for f in sorted(shots_dir.iterdir()):
+            if f.suffix == ".mp3":
+                try:
+                    idx = int(f.name.split("_")[0])
+                    shots.append((idx, f))
+                except ValueError:
+                    continue
+        if shots:
+            shots.sort(key=lambda x: x[0])
+            return shots
+    return []
+
+
+# ─────────────────────────── 分镜视频合成 ───────────────────────────
+
+def compose_image_video(
+    channel: str,
+    topic_id: str,
+    config: dict,
+    topic: dict,
+    output_path: Path,
+    thumbnail_path: Path,
+) -> None:
+    """
+    核心新模式：逐段将「静态图 + 音频」合成为片段，再拼接为完整视频。
+
+    流程：
+      1. 加载分镜图片列表 + 分镜音频列表（一一对应）
+      2. 每对 (image + audio) → FFmpeg 合成一段视频片段
+      3. 用 ffmpeg concat 拼接所有片段
+      4. 烧录字幕 + 叠加 BGM
+    """
+    import subprocess
+
+    check_ffmpeg()
+
+    vid_cfg = config.get("video", {})
+    sub_cfg = vid_cfg.get("subtitles", {})
+    bgm_cfg = vid_cfg.get("bgm", {})
+    resolution = vid_cfg.get("resolution", "1920x1080")
+    w, h = map(int, resolution.split("x"))
+    fps = vid_cfg.get("fps", 24)
+
+    console.print(f"\n[bold cyan]🎬 [图片模式] 开始合成视频: {topic['topic']}[/bold cyan]")
+    console.print(f"[cyan]  分辨率: {resolution}, FPS: {fps}[/cyan]")
+
+    # ── 1. 加载分镜资源 ──
+    shot_images = load_shot_images(channel, topic_id)
+    shot_audios = load_shot_audio_files(topic_id)
+    storyboard = load_storyboard(channel, topic_id)
+
+    if not shot_images or not shot_audios:
+        raise RuntimeError(
+            f"缺少分镜资源：图片={len(shot_images)}张，音频={len(shot_audios)}个\n"
+            f"请先运行 generate_images.py 和 synthesize_audio.py"
+        )
+
+    # 确保图片和音频数量匹配
+    min_count = min(len(shot_images), len(shot_audios))
+    shot_images = shot_images[:min_count]
+    shot_audios = shot_audios[:min_count]
+
+    console.print(f"[green]✓ 加载到 {min_count} 个分镜片段[/green]")
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("{task.completed}/{task.total}"),
+        console=console,
+    ) as progress:
+        task = progress.add_task("合成视频片段", total=min_count)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp = Path(tmp_dir)
+            segment_paths = []   # 各片段的视频文件路径
+
+            for i, ((img_idx, img_path), (aud_idx, aud_path)) in enumerate(
+                zip(shot_images, shot_audios)
+            ):
+                seg_label = storyboard["shots"][i]["label"] if (
+                    storyboard and i < len(storyboard.get("shots", []))
+                ) else f"Segment {i+1}"
+
+                progress.update(task, description=f"[{seg_label}] 图片+音频→视频片段")
+
+                out_seg = tmp / f"segment_{i+1:03d}.mp4"
+
+                # 获取音频时长（秒）
+                dur = _get_duration_ffmpeg(aud_path)
+
+                # FFmpeg: 静态图片 + 音频 → 视频片段
+                # 使用 zoompan 或简单 loop 方式让图片填满音频时长
+                cmd = [
+                    _get_ffmpeg_cmd(), "-y",
+                    "-loop", "1",
+                    "-i", str(img_path),
+                    "-i", str(aud_path),
+                    "-c:v", "libx264",
+                    "-tune", "stillimage",
+                    "-c:a", "aac",
+                    "-b:a", "192k",
+                    "-pix_fmt", "yuv420p",
+                    "-vf", f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black",
+                    "-shortest",
+                    "-r", str(fps),
+                    str(out_seg),
+                ]
+
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                if result.returncode != 0:
+                    console.print(f"  [yellow]⚠️ 片段 {seg_label} 合成失败: {result.stderr[-200:] if result.stderr else 'unknown'}[/yellow]")
+                    # fallback: 用纯色画面
+                    _create_fallback_segment(tmp, out_seg, aud_path, w, h, fps, duration=dur)
+
+                segment_paths.append(str(out_seg))
+                progress.advance(task)
+
+            # ── 2. 拼接所有片段 ──
+            progress.update(task, description="拼接全部视频片段...")
+
+            concat_file = tmp / "concat.txt"
+            with open(concat_file, "w", encoding="utf-8") as cf:
+                for sp in segment_paths:
+                    # Windows路径需要转义或用反斜杠
+                    cf.write(f"file '{sp.replace(os.sep, '/')}'\n")
+
+            merged_raw = tmp / "merged_no_bgm.mp4"
+
+            concat_cmd = [
+                _get_ffmpeg_cmd(), "-y",
+                "-f", "concat",
+                "-safe", "0",
+                "-i", str(concat_file),
+                "-c:v", "libx264",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                str(merged_raw),
+            ]
+            result = subprocess.run(concat_cmd, capture_output=True, text=True, timeout=600)
+            if result.returncode != 0:
+                raise RuntimeError(f"拼接失败: {result.stderr[-500:] if result.stderr else 'unknown'}")
+
+            # ── 3. 添加 BGM ──
+            final_input = merged_raw
+            if bgm_cfg.get("enabled", True):
+                bgm_dir = ROOT / bgm_cfg.get("source", "shared/music")
+                bgm_files = list(bgm_dir.glob("*.mp3")) + list(bgm_dir.glob("*.wav")) if bgm_dir.exists() else []
+                if bgm_files:
+                    try:
+                        bgm_file = random.choice(bgm_files)
+                        total_dur = _get_duration_ffmpeg(merged_raw)
+                        final_with_bgm = tmp / "final_with_bgm.mp4"
+
+                        bgm_cmd = [
+                            _get_ffmpeg_cmd(), "-y",
+                            "-i", str(merged_raw),
+                            "-stream_loop", "-1",
+                            "-i", str(bgm_file),
+                            "-filter_complex",
+                            f"[1:a]volume={bgm_cfg.get('volume', 0.08)}[bgm];"
+                            f"[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                            "-map", "0:v",
+                            "-map", "[aout]",
+                            "-c:v", "copy",
+                            "-c:a", "aac",
+                            "-b:a", "192k",
+                            str(final_with_bgm),
+                        ]
+                        r = subprocess.run(bgm_cmd, capture_output=True, text=True, timeout=120)
+                        if r.returncode == 0:
+                            final_input = final_with_bgm
+                            console.print(f"[green]✓ BGM: {bgm_file.name}[/green]")
+                        else:
+                            console.print(f"[yellow]BGM 添加失败，跳过: {r.stderr[-150:] if r.stderr else ''}[/yellow]")
+                    except Exception as e:
+                        console.print(f"[yellow]BGM 处理异常，跳过: {e}[/yellow]")
+
+            # ── 4. 导出最终视频 ──
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            console.print(f"\n[cyan]🎞️  导出 MP4: {output_path}[/cyan]")
+
+            shutil.copy2(str(final_input), str(output_path))
+
+    # ── 5. 生成缩略图 ──
+    generate_thumbnail(output_path, thumbnail_path, topic, config)
+
+    console.print(f"[bold green]✓ 视频合成完成（图片模式）: {output_path}[/bold green]")
+    console.print(f"  缩略图: {thumbnail_path}")
+
+
+def _get_ffmpeg_cmd():
+    """获取 ffmpeg 可执行文件路径"""
+    if shutil.which("ffmpeg"):
+        return "ffmpeg"
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        return "ffmpeg"
+
+def _get_duration_ffmpeg(media_path: Path) -> float:
+    """用 ffprobe/ffmpeg 获取媒体时长（秒）"""
+    import subprocess, re
+    ff = _get_ffmpeg_cmd()
+    # 用 ffmpeg 获取时长（从 stderr 解析 Duration）
+    cmd = [ff, "-i", str(media_path), "-f", "null", "-"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    match = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", r.stderr)
+    if match:
+        h, m, s = float(match.group(1)), float(match.group(2)), float(match.group(3))
+        return h * 3600 + m * 60 + s
+    return 10.0
+
+
+def _create_fallback_segment(tmp_dir: Path, output: Path, audio_path: Path, w: int, h: int, fps: int, duration: float = 5.0):
+    """生成纯黑色背景作为 fallback 视频片段"""
+    import subprocess
+    cmd = [
+        _get_ffmpeg_cmd(), "-y",
+        "-f", "lavfi", "-i", f"color=c=0E0E1E:s={w}x{h}:d={duration}:r={fps}",
+        "-i", str(audio_path),
+        "-c:v", "libx264",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-pix_fmt", "yuv420p",
+        "-shortest",
+        str(output),
+    ]
+    subprocess.run(cmd, capture_output=True, text=True, timeout=60)
 
 
 # ──────────────────────────── 脚本 B-ROLL 关键词提取 ────────────────────────────
@@ -267,14 +556,25 @@ def collect_footage(keywords: list[str], config: dict, tmp_dir: Path, count_per_
 # ──────────────────────────── 视频合成 ────────────────────────────
 
 def check_ffmpeg():
-    """检查 FFmpeg 是否可用"""
+    """检查 FFmpeg 是否可用（支持系统 PATH 或 imageio-ffmpeg）"""
     if shutil.which("ffmpeg") is None:
+        # 尝试 imageio-ffmpeg 内置的 ffmpeg
+        try:
+            import imageio_ffmpeg
+            global FFMPEG_BIN, _FFMPEG_BIN
+            FFMPEG_BIN = imageio_ffmpeg.get_ffmpeg_exe()
+            # 设置环境变量让 subprocess 能找到 ffmpeg
+            os.environ["PATH"] += os.pathsep + str(Path(FFMPEG_BIN).parent)
+            console.print(f"[dim]使用 imageio-ffmpeg 内置: {Path(FFMPEG_BIN).name}[/dim]")
+            return
+        except ImportError:
+            pass
+
         console.print(
-            "[bold red]❌ 未找到 FFmpeg！[/bold red]\n"
+            "[bold red]未找到 FFmpeg！[/bold red]\n"
             "请安装 FFmpeg 并加入 PATH：\n"
-            "  Windows: https://ffmpeg.org/download.html\n"
-            "  或使用 scoop: scoop install ffmpeg\n"
-            "  或使用 winget: winget install FFmpeg"
+            "  Windows: pip install imageio-ffmpeg\n"
+            "  或下载: https://ffmpeg.org/download.html"
         )
         sys.exit(1)
 
@@ -522,41 +822,56 @@ def update_topic_status(channel: str, topic_id: str, new_status: str) -> None:
 # ──────────────────────────── 主流程 ────────────────────────────
 
 def run_compose(channel: str, topic_id: str, config: dict, no_update_status: bool = False) -> Path:
-    """核心函数：搜索素材 → 合成视频 → 生成缩略图，返回视频路径"""
-    check_ffmpeg()
-
+    """核心函数：检测模式 → 合成视频 → 生成缩略图，返回视频路径"""
     topic = load_topic(channel, topic_id)
-    timeline_data = load_timeline(channel, topic_id)
-    audio_path = get_audio_path(channel, topic_id)
-    script_file = find_script_file(channel, topic_id)
-    script_content = script_file.read_text(encoding="utf-8")
-
-    console.print(f"\n[bold cyan]🎬 开始合成视频: {topic['topic']}[/bold cyan]")
-
-    # 提取 B-ROLL 关键词
-    keywords = extract_broll_keywords(script_content)
-    console.print(f"[dim]B-ROLL 关键词: {keywords[:5]}[/dim]")
-
     videos_dir = ROOT / "channels" / channel / "videos"
     videos_dir.mkdir(parents=True, exist_ok=True)
     output_path = videos_dir / f"{topic_id}.mp4"
     thumbnail_path = videos_dir / f"{topic_id}_thumb.jpg"
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_path = Path(tmp_dir)
-        footage_files = collect_footage(keywords, config, tmp_path)
+    console.print(f"\n[bold cyan]🎬 开始合成视频: {topic['topic']}[/bold cyan]")
 
-        compose_video(
+    # ── 自动检测模式 ──
+    has_images = load_storyboard(channel, topic_id) is not None
+    has_shots_audio = len(load_shot_audio_files(topic_id)) > 0
+
+    if has_images and has_shots_audio:
+        console.print("[green]✓ 检测到分镜图片 + 分镜音频，使用 [图片模式] 合成[/green]")
+        compose_image_video(
             channel=channel,
             topic_id=topic_id,
             config=config,
             topic=topic,
-            footage_files=footage_files,
-            audio_path=audio_path,
-            timeline=timeline_data,
             output_path=output_path,
             thumbnail_path=thumbnail_path,
         )
+    else:
+        # 旧模式：Pexels/Pixabay 素材
+        console.print("[dim]未检测到分镜资源，使用 [素材视频模式]（向后兼容）[/dim]")
+
+        timeline_data = load_timeline(channel, topic_id)
+        audio_path = get_audio_path(channel, topic_id)
+        script_file = find_script_file(channel, topic_id)
+        script_content = script_file.read_text(encoding="utf-8")
+
+        keywords = extract_broll_keywords(script_content)
+        console.print(f"[dim]B-ROLL 关键词: {keywords[:5]}[/dim]")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            footage_files = collect_footage(keywords, config, tmp_path)
+
+            compose_video(
+                channel=channel,
+                topic_id=topic_id,
+                config=config,
+                topic=topic,
+                footage_files=footage_files,
+                audio_path=audio_path,
+                timeline=timeline_data,
+                output_path=output_path,
+                thumbnail_path=thumbnail_path,
+            )
 
     if not no_update_status:
         update_topic_status(channel, topic_id, "scheduled")

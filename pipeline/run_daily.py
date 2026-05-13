@@ -7,10 +7,11 @@ from __future__ import annotations
 完整流程:
   Step 1: 检查选题 / 生成新选题
   Step 2: 生成视频脚本
-  Step 3: TTS 配音合成
-  Step 4: 视频合成
-  Step 5: 上传到 YouTube
-  Step 6: 数据追踪（拉取昨日数据）
+  Step 3: 生成分镜图片 (Pollinations.ai 免费)
+  Step 4: TTS 配音合成 (Edge-TTS 免费)
+  Step 5: 视频合成
+  Step 6: 上传到 YouTube
+  Step 7: 数据追踪（拉取昨日数据）
 
 用法:
   python pipeline/run_daily.py --channel science-life
@@ -35,16 +36,23 @@ from rich.table import Table
 load_dotenv()
 console = Console()
 
+# Windows GBK 编码修复：强制 UTF-8
+import sys, io
+if sys.platform == "win32":
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).parent.parent
 
 # 步骤定义
 STEPS = [
     {"id": 1, "name": "检查/生成选题",     "emoji": "💡", "key": "topics"},
     {"id": 2, "name": "生成视频脚本",       "emoji": "📝", "key": "script"},
-    {"id": 3, "name": "TTS 配音合成",       "emoji": "🎙️", "key": "audio"},
-    {"id": 4, "name": "视频合成",           "emoji": "🎬", "key": "video"},
-    {"id": 5, "name": "上传到 YouTube",     "emoji": "⬆️",  "key": "upload"},
-    {"id": 6, "name": "数据追踪",           "emoji": "📊", "key": "analytics"},
+    {"id": 3, "name": "生成分镜图片",       "emoji": "🖼️",  "key": "images"},
+    {"id": 4, "name": "TTS 配音合成",       "emoji": "🎙️", "key": "audio"},
+    {"id": 5, "name": "视频合成",           "emoji": "🎬", "key": "video"},
+    {"id": 6, "name": "上传到 YouTube",     "emoji": "⬆️",  "key": "upload"},
+    {"id": 7, "name": "数据追踪",           "emoji": "📊", "key": "analytics"},
 ]
 
 
@@ -226,8 +234,26 @@ def step_script(channel: str, config: dict, topic_id: str, auto_yes: bool) -> bo
         return False
 
 
+def step_images(channel: str, config: dict, topic_id: str) -> bool:
+    """Step 3: 生成分镜图片 (Pollinations.ai 免费)"""
+    try:
+        sys.path.insert(0, str(ROOT / "pipeline"))
+        from generate_images import generate_images
+        generate_images(
+            channel=channel,
+            topic_id=topic_id,
+            config=config,
+            provider="pollinations",  # 默认免费
+        )
+        return True
+    except Exception as e:
+        console.print(f"[red]图片生成失败: {e}[/red]")
+        console.print(traceback.format_exc())
+        return False
+
+
 def step_audio(channel: str, config: dict, topic_id: str) -> bool:
-    """Step 3: TTS 配音合成"""
+    """Step 4: TTS 配音合成"""
     try:
         sys.path.insert(0, str(ROOT / "pipeline"))
         from synthesize_audio import synthesize_audio
@@ -349,8 +375,23 @@ def run_daily(
                     continue
                 return
 
-        # ── Step 3: 配音 ──
-        elif step["id"] == 3:
+        # ── Step 3: 图片 ──
+        if step["id"] == 3:
+            if not topic_id:
+                console.print("[red]没有选题 ID，请从 Step 1 开始[/red]")
+                return
+            if not confirm_step(step, auto_yes):
+                console.print("[yellow]已跳过[/yellow]")
+                continue
+            ok = step_images(channel, config, topic_id)
+            print_step_result(ok)
+            if not ok:
+                if not auto_yes and Confirm.ask("步骤失败，是否继续后续步骤？", default=False):
+                    continue
+                return
+
+        # ── Step 4: 配音 ──
+        elif step["id"] == 4:
             if not topic_id:
                 console.print("[red]没有选题 ID，请从 Step 1 开始[/red]")
                 return
@@ -364,8 +405,8 @@ def run_daily(
                     continue
                 return
 
-        # ── Step 4: 视频合成 ──
-        elif step["id"] == 4:
+        # ── Step 5: 视频合成 ──
+        elif step["id"] == 5:
             if not topic_id:
                 console.print("[red]没有选题 ID，请从 Step 1 开始[/red]")
                 return
@@ -379,8 +420,8 @@ def run_daily(
                     continue
                 return
 
-        # ── Step 5: 上传 ──
-        elif step["id"] == 5:
+        # ── Step 6: 上传 ──
+        elif step["id"] == 6:
             if not topic_id:
                 console.print("[red]没有选题 ID，请从 Step 1 开始[/red]")
                 return
@@ -394,8 +435,8 @@ def run_daily(
                     continue
                 return
 
-        # ── Step 6: 数据追踪 ──
-        elif step["id"] == 6:
+        # ── Step 7: 数据追踪 ──
+        elif step["id"] == 7:
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
@@ -419,8 +460,8 @@ def run_daily(
 def main():
     parser = argparse.ArgumentParser(description="YouTube 视频生产全流水线（分步确认）")
     parser.add_argument("--channel", "-c", required=True, help="频道目录名")
-    parser.add_argument("--step", "-s", type=int, default=1, choices=range(1, 7),
-                        help="从哪个步骤开始（1-6，用于断点续跑）")
+    parser.add_argument("--step", "-s", type=int, default=1, choices=range(1, 8),
+                        help="从哪个步骤开始（1-7，用于断点续跑）")
     parser.add_argument("--topic-id", "-t", help="指定选题 ID（跳过选题推荐）")
     parser.add_argument("--yes", "-y", action="store_true", help="全部自动确认（CI/无人值守模式）")
     parser.add_argument("--no-schedule", action="store_true", help="立即发布，不排期")

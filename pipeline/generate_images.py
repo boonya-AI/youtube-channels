@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 """
-分镜图片生成器 - 解析脚本的画面描述，调用 SiliconFlow FLUX.1 生成配图
+分镜图片生成器 - 解析脚本的画面描述，调用文生图服务生成配图
+支持 Pollinations.ai（免费无需Key）/ SiliconFlow FLUX.1（需Key）
+
 用法:
   python pipeline/generate_images.py --channel science-life --topic-id 001
 """
@@ -22,42 +24,41 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
 
 load_dotenv()
-console = Console()
+
+# Windows GBK 编码修复：强制 UTF-8（仅在被其他脚本导入时未包装的情况下）
+import sys, io
+if sys.platform == "win32" and not hasattr(sys.stdout, 'encoding') or (hasattr(sys.stdout, 'encoding') and sys.stdout.encoding != 'utf-8'):
+    try:
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+console = Console(force_terminal=True)
 
 ROOT = Path(__file__).parent.parent
 
-# ─────────────────────────── SiliconFlow 配置 ───────────────────────────
+# ─────────────────────────── 默认配置 ───────────────────────────
 
-SILICONFLOW_BASE_URL = "https://api.siliconflow.cn/v1"
-DEFAULT_MODEL = "black-forest-labs/FLUX.1-schnell"
 DEFAULT_IMAGE_SIZE = "1920x1080"   # 视频 16:9 比例
+DEFAULT_PROVIDER = "pollinations"   # 默认用 Pollinations（免费）
+POLLINATIONS_URL = "https://image.pollinations.ai/prompt"
+SILICONFLOW_BASE_URL = "https://api.siliconflow.cn/v1"
+DEFAULT_SILICONFLOW_MODEL = "black-forest-labs/FLUX.1-schnell"
 
 
 # ─────────────────────────── 脚本解析 ───────────────────────────
 
-# 匹配分镜段落标签：[HOOK], [SEGMENT 1], [CTA]
 SEGMENT_HEADER = re.compile(
     r"^\[(HOOK|SEGMENT\s*\d*|CTA)[^\]]*\]",
     re.IGNORECASE,
 )
-# 匹配画面描述行：「画面：...」
 VISUAL_LINE = re.compile(r"^画面[：:]\s*(.+)", re.IGNORECASE)
-# 匹配旁白行：「旁白：...」
 NARRATION_LINE = re.compile(r"^旁白[：:]\s*(.+)", re.IGNORECASE)
 
 
 def parse_storyboard(script_content: str) -> list[dict]:
-    """
-    解析分镜格式脚本，返回分镜列表。
-
-    每个分镜包含：
-      - index: 顺序编号（从1开始）
-      - label: 段落标签（HOOK / SEGMENT 1 / CTA）
-      - narration: 旁白文本（用于 TTS）
-      - visual_prompt: 英文画面描述（用于文生图）
-    """
-    # 跳过 Part 1 标题，只处理 Part 2 脚本正文
-    # 找到第一个 --- 分隔线或直接找第一个段落标记
+    """解析分镜格式脚本，返回分镜列表"""
     body = script_content.split("---", 1)[-1] if "---" in script_content else script_content
 
     shots: list[dict] = []
@@ -69,6 +70,8 @@ def parse_storyboard(script_content: str) -> list[dict]:
         if current_label is None:
             return
         narration = " ".join(current_narration_lines).strip()
+        if " ---" in narration:
+            narration = narration.split(" ---")[0].strip()
         if narration or current_visual:
             shots.append({
                 "index": len(shots) + 1,
@@ -80,12 +83,12 @@ def parse_storyboard(script_content: str) -> list[dict]:
     for line in body.splitlines():
         stripped = line.strip()
 
-        # 新段落开始
+        if re.match(r"^#+\s*Part\s*[34]", stripped, re.IGNORECASE):
+            break
+
         hdr = SEGMENT_HEADER.match(stripped)
         if hdr:
             _flush()
-            raw = hdr.group(1).strip().upper()
-            # 保留完整标签（如 SEGMENT 1）
             full_label = stripped.lstrip("[").split("]")[0].strip()
             current_label = full_label
             current_narration_lines = []
@@ -95,87 +98,119 @@ def parse_storyboard(script_content: str) -> list[dict]:
         if current_label is None:
             continue
 
-        # 画面描述行
         vm = VISUAL_LINE.match(stripped)
         if vm:
             current_visual = vm.group(1).strip()
             continue
 
-        # 旁白行（明确标注）
         nm = NARRATION_LINE.match(stripped)
         if nm:
             current_narration_lines.append(nm.group(1).strip())
             continue
 
-        # 普通文本行（兼容没有"旁白："标注的旧格式）
         if stripped and not stripped.startswith("```") and not stripped.startswith("#"):
             current_narration_lines.append(stripped)
 
     _flush()
-
-    # 过滤掉既无旁白又无画面描述的段落
     shots = [s for s in shots if s["narration"] or s["visual_prompt"]]
     return shots
 
 
-# ─────────────────────────── 文生图 ───────────────────────────
+# ─────────────────────────── 文生图：Pollinations（免费） ───────────────────────────
+
+
+def generate_image_pollinations(
+    prompt: str,
+    output_path: Path,
+    width: int = 1920,
+    height: int = 1080,
+    retries: int = 3,
+) -> bool:
+    """
+    调用 Pollinations.ai 文生图 API —— 完全免费，无需 API Key。
+    返回是否成功。
+    """
+    # URL 编码 prompt
+    from urllib.parse import quote
+    encoded_prompt = quote(prompt[:2000], safe="")
+
+    url = f"{POLLINATIONS_URL}/{encoded_prompt}?width={width}&height={height}&nologo=true&seed={int(time.time()) % 10000}"
+
+    for attempt in range(retries):
+        try:
+            resp = requests.get(url, timeout=120)
+            if resp.status_code == 200:
+                output_path.write_bytes(resp.content)
+                return True
+            elif resp.status_code == 429 or resp.status_code >= 500:
+                wait = 2 ** attempt
+                console.print(f"  [yellow]Pollinations 返回 {resp.status_code}，等待 {wait}s...[/yellow]")
+                time.sleep(wait)
+                continue
+            else:
+                console.print(f"  [red]Pollinations 返回 {resp.status_code}: {resp.text[:100]}[/red]")
+                if attempt < retries - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                return False
+        except requests.Timeout:
+            console.print(f"  [yellow]请求超时，重试 {attempt + 1}/{retries}...[/yellow]")
+            time.sleep(2 ** attempt)
+        except Exception as e:
+            console.print(f"  [red]生成异常: {e}[/red]")
+            if attempt < retries - 1:
+                time.sleep(2 ** attempt)
+
+    return False
+
+
+# ─────────────────────────── 文生图：SiliconFlow（需Key） ───────────────────────────
+
 
 def generate_image_siliconflow(
     prompt: str,
     output_path: Path,
     api_key: str,
-    model: str = DEFAULT_MODEL,
+    model: str = DEFAULT_SILICONFLOW_MODEL,
     image_size: str = DEFAULT_IMAGE_SIZE,
-    num_steps: int = 4,   # FLUX.1-schnell 推荐 4 步
+    num_steps: int = 4,
     retries: int = 3,
 ) -> bool:
-    """
-    调用 SiliconFlow 文生图 API，生成图片并保存到 output_path。
-    返回是否成功。
-    """
+    """调用 SiliconFlow 文生图 API"""
     url = f"{SILICONFLOW_BASE_URL}/image/generations"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    # SiliconFlow FLUX.1 接口参数
     payload = {
         "model": model,
-        "prompt": prompt[:2000],   # API 限制
+        "prompt": prompt[:2000],
         "image_size": image_size,
         "num_inference_steps": num_steps,
-        "guidance_scale": 0,       # FLUX.1-schnell 用 0
+        "guidance_scale": 0,
         "batch_size": 1,
     }
 
     for attempt in range(retries):
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=120)
-
             if resp.status_code == 429:
                 wait = 2 ** attempt
                 console.print(f"  [yellow]速率限制，等待 {wait}s 后重试...[/yellow]")
                 time.sleep(wait)
                 continue
-
             if resp.status_code != 200:
                 console.print(f"  [red]API 返回 {resp.status_code}: {resp.text[:200]}[/red]")
                 if attempt < retries - 1:
                     time.sleep(2 ** attempt)
                     continue
                 return False
-
             data = resp.json()
-
-            # 尝试从 images[0] 获取图片
             images = data.get("images") or data.get("data") or []
             if not images:
                 console.print(f"  [red]API 返回数据中无图片字段: {list(data.keys())}[/red]")
                 return False
-
             img_item = images[0]
-
-            # 优先 url，其次 b64_json
             if img_item.get("url"):
                 img_resp = requests.get(img_item["url"], timeout=60)
                 img_resp.raise_for_status()
@@ -183,16 +218,14 @@ def generate_image_siliconflow(
             elif img_item.get("b64_json"):
                 output_path.write_bytes(base64.b64decode(img_item["b64_json"]))
             else:
-                console.print(f"  [red]图片数据格式未知: {list(img_item.keys())}[/red]")
+                console.print(f"[red]图片数据格式未知: {list(img_item.keys())}[/red]")
                 return False
-
             return True
-
         except requests.Timeout:
-            console.print(f"  [yellow]请求超时，重试 {attempt + 1}/{retries}...[/yellow]")
+            console.print(f"[yellow]请求超时，重试 {attempt + 1}/{retries}...[/yellow]")
             time.sleep(2 ** attempt)
         except Exception as e:
-            console.print(f"  [red]生成异常: {e}[/red]")
+            console.print(f"[red]生成异常: {e}[/red]")
             if attempt < retries - 1:
                 time.sleep(2 ** attempt)
 
@@ -223,19 +256,33 @@ def generate_images(
     channel: str,
     topic_id: str,
     config: dict,
-    model: str = DEFAULT_MODEL,
+    provider: str = DEFAULT_PROVIDER,
+    model: str = "",
     image_size: str = DEFAULT_IMAGE_SIZE,
     force: bool = False,
 ) -> list[dict]:
     """
     核心函数：解析脚本分镜 → 逐个生成图片 → 保存到 channels/{channel}/images/{topic_id}/
-    返回分镜列表（每项包含 index/label/narration/visual_prompt/image_path）
+    支持两种图片服务：
+      - pollinations（默认）：完全免费，无需 Key
+      - siliconflow：需要 SILICONFLOW_API_KEY
     """
-    api_key = os.environ.get("SILICONFLOW_API_KEY", "")
-    if not api_key:
-        raise EnvironmentError(
-            "未找到 SILICONFLOW_API_KEY，请在 .env 中配置"
-        )
+    # 解析尺寸
+    w, h = 1920, 1080
+    if image_size and "x" in image_size:
+        try:
+            w_str, h_str = image_size.split("x")
+            w, h = int(w_str), int(h_str)
+        except ValueError:
+            pass
+
+    # 检查 SiliconFlow key（如果选了 siliconflow）
+    api_key = ""
+    if provider == "siliconflow":
+        api_key = os.environ.get("SILICONFLOW_API_KEY", "")
+        if not api_key:
+            console.print("[yellow]⚠️ 未找到 SILICONFLOW_API_KEY，回退到 Pollinations（免费）[/yellow]")
+            provider = "pollinations"
 
     # 读取脚本
     script_file = find_script_file(channel, topic_id)
@@ -248,12 +295,12 @@ def generate_images(
         raise ValueError("脚本中未找到任何分镜段落，请确认脚本格式包含 [HOOK] / [SEGMENT] / [CTA]")
 
     console.print(f"[green]✓ 解析到 {len(shots)} 个分镜段落[/green]")
+    console.print(f"[cyan]🎨 图片服务: {'Pollinations（免费）' if provider == 'pollinations' else f'SiliconFlow ({model})'}[/cyan]")
 
     # 准备图片输出目录
     images_dir = ROOT / "channels" / channel / "images" / topic_id
     images_dir.mkdir(parents=True, exist_ok=True)
 
-    # 生成图片
     results: list[dict] = []
 
     with Progress(
@@ -271,7 +318,7 @@ def generate_images(
             label = shot["label"]
             visual = shot["visual_prompt"]
 
-            img_path = images_dir / f"{idx:02d}_{label.replace(' ', '_')}.jpg"
+            img_path = images_dir / f"{idx:02d}_{label.replace(' ', '_').replace(':', '-')}.jpg"
             shot["image_path"] = str(img_path)
 
             # 如果图片已存在且不强制重新生成，直接跳过
@@ -284,20 +331,23 @@ def generate_images(
             progress.update(task, description=f"[{label}] {visual[:30]}...")
 
             if not visual:
-                # 无画面描述：生成纯色占位图（黑色背景）
                 console.print(f"  [yellow]⚠️ [{label}] 无画面描述，使用默认占位图[/yellow]")
                 _create_placeholder(img_path)
                 results.append(shot)
                 progress.advance(task)
                 continue
 
-            ok = generate_image_siliconflow(
-                prompt=visual,
-                output_path=img_path,
-                api_key=api_key,
-                model=model,
-                image_size=image_size,
-            )
+            # 根据选择的服务调用不同接口
+            ok = False
+            if provider == "siliconflow":
+                ok = generate_image_siliconflow(
+                    prompt=visual, output_path=img_path, api_key=api_key,
+                    model=model, image_size=image_size,
+                )
+            else:
+                ok = generate_image_pollinations(
+                    prompt=visual, output_path=img_path, width=w, height=h,
+                )
 
             if ok:
                 console.print(f"  [green]✓ [{label}] → {img_path.name}[/green]")
@@ -311,18 +361,14 @@ def generate_images(
     # 保存分镜元数据 JSON
     meta_path = images_dir / "storyboard.json"
     with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "topic_id": topic_id,
-                "channel": channel,
-                "model": model,
-                "image_size": image_size,
-                "shots": results,
-            },
-            f,
-            ensure_ascii=False,
-            indent=2,
-        )
+        json.dump({
+            "topic_id": topic_id,
+            "channel": channel,
+            "provider": provider,
+            "model": model or "pollinations",
+            "image_size": image_size,
+            "shots": results,
+        }, f, ensure_ascii=False, indent=2)
 
     console.print(f"\n[bold green]✓ 分镜图片生成完成！共 {len(results)} 张[/bold green]")
     console.print(f"  图片目录: {images_dir}")
@@ -333,13 +379,12 @@ def generate_images(
 
 
 def _create_placeholder(path: Path) -> None:
-    """生成一个黑色占位图（不依赖外部库时的 fallback）"""
+    """生成一个黑色占位图"""
     try:
         from PIL import Image
         img = Image.new("RGB", (1920, 1080), color=(15, 15, 30))
         img.save(str(path), "JPEG", quality=85)
     except ImportError:
-        # Pillow 未安装：创建一个最小合法 JPEG（1x1 黑色像素）
         minimal_jpg = (
             b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00'
             b'\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c'
@@ -359,10 +404,13 @@ def _create_placeholder(path: Path) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="分镜图片生成 - 调用 SiliconFlow FLUX.1 生成配图")
+    parser = argparse.ArgumentParser(description="分镜图片生成 - 支持多种文生图服务")
     parser.add_argument("--channel", "-c", required=True, help="频道目录名")
     parser.add_argument("--topic-id", "-t", required=True, help="选题 ID")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help=f"文生图模型（默认: {DEFAULT_MODEL}）")
+    parser.add_argument("--provider", default=DEFAULT_PROVIDER,
+                        choices=["pollinations", "siliconflow"],
+                        help=f"图片服务（默认: {DEFAULT_PROVIDER}，pollinations 免费无需Key）")
+    parser.add_argument("--model", default="", help="模型名称（siliconflow 时有效）")
     parser.add_argument("--size", default=DEFAULT_IMAGE_SIZE, help=f"图片尺寸（默认: {DEFAULT_IMAGE_SIZE}）")
     parser.add_argument("--force", action="store_true", help="强制重新生成（覆盖已有图片）")
     args = parser.parse_args()
@@ -374,6 +422,7 @@ def main():
         channel=args.channel,
         topic_id=topic_id,
         config=config,
+        provider=args.provider,
         model=args.model,
         image_size=args.size,
         force=args.force,

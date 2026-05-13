@@ -39,7 +39,7 @@
 
 ## 输出格式
 
-请输出**两个部分**：
+请输出**四个部分**：
 
 ### Part 1: 优化后的标题（3个备选）
 ```
@@ -48,25 +48,33 @@
 3. [标题3]
 ```
 
-### Part 2: 完整脚本
-用以下格式标注每个片段：
+### Part 2: 完整分镜脚本
+每个分镜段落使用以下格式，**必须包含 VISUAL 画面描述**：
 
 ```
 [HOOK - 0:00-0:15]
-（旁白文字）
+旁白：（开场旁白文字）
+画面：A striking visual of [具体画面描述，英文，用于AI生图，40-80字，描述构图、主体、光线、氛围]
 
 [SEGMENT 1 - 0:15-2:00] {segment_title}
-（旁白文字）
+旁白：（段落旁白文字）
+画面：[具体画面描述，英文，40-80字]
 
-[B-ROLL 建议]
-（这段可以用的画面描述，用于视频剪辑参考）
+[SEGMENT 2 - 2:00-4:00] {segment_title}
+旁白：（段落旁白文字）
+画面：[具体画面描述，英文，40-80字]
 
-[SEGMENT 2 ...]
-...
+...（根据内容长度生成 4-8 个 SEGMENT）...
 
 [CTA - X:XX-结尾]
-（旁白文字）
+旁白：（结尾旁白文字）
+画面：[具体画面描述，英文，40-80字]
 ```
+
+**画面描述要求：**
+- 必须是英文，具体生动，适合 FLUX.1 文生图模型
+- 描述格式：主体 + 场景环境 + 光线效果 + 氛围关键词
+- 示例：`A human brain glowing with blue neural connections in a dark laboratory, bioluminescent, ultra detailed, scientific visualization, dramatic lighting`
 
 ### Part 3: YouTube 描述（含 SEO）
 ```

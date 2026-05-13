@@ -3,6 +3,7 @@ let currentChannel = '';
 let isRunning = false;
 let guideStep = 1; // 1=选择频道 2=生成选题 3=执行流水线 4=查看结果
 let currentTab = 'dashboard'; // 当前激活的tab
+let _storyboardAudio = null; // 当前正在播放的音频对象
 
 /* ════════════════ 工具函数 ════════════════ */
 function $(id){ return document.getElementById(id) }
@@ -299,7 +300,7 @@ async function changeTopicStatus(){
 }
 
 /* ════════════════ 流水线 SSE ════════════════ */
-const STEP_MAP = {topics:1,script:2,audio:3,video:4,upload:5,analytics:6};
+const STEP_MAP = {topics:1,script:2,audio:3,images:4,video:5,upload:6,analytics:7};
 let currentStepNum = 0;
 
 function highlightStep(step){
@@ -1794,8 +1795,125 @@ function escHtml(str){
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+/* ════════════════ 分镜预览（Pipeline Tab） ════════════════ */
 
-(function init(){
+async function loadStoryboard(){
+  const channel = $('pipelineChannel') ? $('pipelineChannel').value : currentChannel;
+  const topicId = $('pipelineTopicId') ? $('pipelineTopicId').value.trim().padStart(3,'0') : '';
+  if(!channel){ toast('请先选择频道','warning'); return; }
+  if(!topicId || topicId === '000'){ toast('请输入选题 ID','warning'); return; }
+
+  const emptyEl = $('storyboardEmpty');
+  const gridEl  = $('storyboardGrid');
+  const metaEl  = $('storyboardMeta');
+  if(emptyEl){ emptyEl.style.display='block'; emptyEl.innerHTML = '<div class="spinner" style="margin:0 auto"></div>'; }
+  if(gridEl)  gridEl.style.display = 'none';
+
+  try{
+    const data = await api(`/channels/${channel}/topics/${topicId}/storyboard`);
+    if(!data.shots || !data.shots.length){
+      if(emptyEl) emptyEl.innerHTML = '⚠️ 该选题暂无分镜数据，请先执行「脚本」步骤';
+      return;
+    }
+    if(metaEl){
+      const imgOk = data.shots.filter(s=>s.image_exists).length;
+      const audOk = data.shots.filter(s=>s.audio_exists).length;
+      metaEl.textContent = `共 ${data.shots.length} 个分镜 · 图片 ${imgOk}/${data.shots.length} · 音频 ${audOk}/${data.shots.length}`;
+    }
+    renderStoryboardCards(data.shots, channel, topicId);
+    if(emptyEl) emptyEl.style.display = 'none';
+    if(gridEl)  gridEl.style.display  = 'block';
+  } catch(e){
+    if(emptyEl) emptyEl.innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`;
+    toast('加载分镜失败：'+e.message,'error');
+  }
+}
+
+function renderStoryboardCards(shots, channel, topicId){
+  const container = $('storyboardCards');
+  if(!container) return;
+  container.innerHTML = shots.map(shot => {
+    const idx   = shot.index;
+    const label = shot.label || '';
+    const narr  = escHtml(shot.narration || '（无旁白）');
+    const vis   = escHtml(shot.visual_prompt || '（无画面描述）');
+    const hasImg = shot.image_exists;
+    const hasAud = shot.audio_exists;
+
+    const imgContent = hasImg
+      ? `<img src="${shot.image_url}?t=${Date.now()}" alt="分镜图${idx}" loading="lazy"
+             onerror="this.parentElement.innerHTML='<div class=shot-img-placeholder><span class=icon>🖼️</span><span>图片加载失败</span></div>'">`
+      : `<div class="shot-img-placeholder">
+           <span class="icon">🖼️</span>
+           <span>尚未生成图片</span>
+         </div>`;
+
+    return `<div class="shot-card" id="shot-card-${idx}">
+      <div class="shot-img-wrap">
+        ${imgContent}
+        <button class="shot-regen-btn" onclick="regenShotImage('${channel}','${topicId}',${idx},this)"
+                title="重新生成此分镜图片">♻️ 重生成</button>
+      </div>
+      <div class="shot-body">
+        <div class="shot-label">
+          <span class="shot-index">${idx}</span>${escHtml(label)}
+        </div>
+        <div class="shot-narration">${narr}</div>
+        <div class="shot-visual" title="${vis}">🎨 ${vis}</div>
+      </div>
+      <div class="shot-footer">
+        <span class="shot-badge ${hasImg ? 'ok' : 'miss'}">${hasImg ? '✓ 图片' : '✗ 图片'}</span>
+        <span class="shot-badge ${hasAud ? 'ok' : 'miss'}">${hasAud ? '✓ 音频' : '✗ 音频'}</span>
+        ${hasAud
+          ? `<button class="shot-audio-btn" id="shot-audio-btn-${idx}"
+                     onclick="playShotAudio('${shot.audio_url}',${idx})">▶ 试听</button>`
+          : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function regenShotImage(channel, topicId, shotIndex, btn){
+  const originalText = btn ? btn.textContent : '';
+  if(btn){ btn.textContent = '⏳ 生成中...'; btn.disabled = true; }
+  try{
+    const res = await fetch(`/api/channels/${channel}/topics/${topicId}/storyboard/regenerate-image/${shotIndex}`,{
+      method:'POST', headers:{'Content-Type':'application/json'}
+    });
+    if(!res.ok){
+      const err = await res.json().catch(()=>({detail:res.statusText}));
+      throw new Error(err.detail||'生成失败');
+    }
+    toast(`分镜 ${shotIndex} 图片重生成成功 ✓`,'success');
+    loadStoryboard();
+  } catch(e){
+    toast(`重生成失败：${e.message}`,'error');
+    if(btn){ btn.textContent = originalText; btn.disabled = false; }
+  }
+}
+
+function playShotAudio(url, idx){
+  if(_storyboardAudio){
+    _storyboardAudio.pause();
+    _storyboardAudio = null;
+    document.querySelectorAll('.shot-audio-btn').forEach(b=>{
+      b.classList.remove('playing');
+      b.textContent = '▶ 试听';
+    });
+  }
+  const btn = $('shot-audio-btn-'+idx);
+  if(btn && btn.classList.contains('playing')){ return; }
+
+  _storyboardAudio = new Audio(url);
+  _storyboardAudio.play().catch(e=>toast('音频播放失败：'+e.message,'error'));
+  if(btn){ btn.classList.add('playing'); btn.textContent = '■ 停止'; }
+  _storyboardAudio.onended = ()=>{
+    if(btn){ btn.classList.remove('playing'); btn.textContent = '▶ 试听'; }
+    _storyboardAudio = null;
+  };
+}
+
+
   // Loading overlay
   document.body.insertAdjacentHTML('beforeend', '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px"><div class="spinner" style="width:40px;height:40px;border-width:3px"></div><div style="color:var(--text-dim);font-size:14px">正在连接服务器...</div></div>');
   

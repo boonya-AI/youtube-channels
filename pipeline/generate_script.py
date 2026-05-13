@@ -64,6 +64,7 @@ def generate_script(channel: str, topic: dict, config: dict) -> str:
         topic=topic["topic"],
         hook=topic.get("hook", ""),
         key_points=key_points_text or "（根据选题自由发挥）",
+        segment_title="",  # 占位符，实际由 LLM 自行填充
     )
 
     # 使用 LLM Provider 抽象层（支持多模型）

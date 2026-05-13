@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """
 TTS 配音合成器 - 将视频脚本转换为配音音频
-支持 ElevenLabs / OpenAI / Azure 三种 TTS 服务，通过 config.yaml 切换
+支持 Edge-TTS（免费无需Key）/ ElevenLabs / OpenAI / Azure 四种 TTS 服务
 
 用法:
   python pipeline/synthesize_audio.py --channel science-life --topic-id 001
@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -25,7 +26,19 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
 
 load_dotenv()
-console = Console()
+
+# Windows GBK 编码修复（仅未包装时）
+import sys, io
+if sys.platform == "win32":
+    try:
+        if sys.stdout.encoding != 'utf-8':
+            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+        if sys.stderr.encoding != 'utf-8':
+            sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+console = Console(force_terminal=True)
 
 ROOT = Path(__file__).parent.parent
 
@@ -73,58 +86,83 @@ def find_script_file(channel: str, topic: dict) -> Path:
 # ──────────────────────────── 脚本解析 ────────────────────────────
 
 SEGMENT_PATTERN = re.compile(
-    r"\[(HOOK|SEGMENT\s*\d*|CTA|B-ROLL[^\]]*)\s*-?\s*[^\]]*\]",
+    r"^\[(HOOK|SEGMENT\s*\d*|CTA|B-ROLL[^\]]*)[^\]]*\]",
     re.IGNORECASE,
 )
+# 匹配「旁白：xxx」格式（新分镜格式）
+NARRATION_LINE = re.compile(r"^旁白[：:]\s*(.+)", re.IGNORECASE)
+# 匹配「画面：xxx」格式（跳过，不需要配音）
+VISUAL_LINE = re.compile(r"^画面[：:]\s*", re.IGNORECASE)
+
 
 def parse_script_segments(script_content: str) -> list[dict]:
     """
     解析脚本中的段落标记，返回需要转换为语音的文本列表。
-    忽略 [B-ROLL 建议] 段落（不需要配音）。
+    同时支持新分镜格式（「旁白：」标注）和旧格式（纯文本）。
+    忽略 [B-ROLL] 段落和「画面：」行。
 
     返回格式：
     [
-        {"label": "HOOK", "text": "..."},
-        {"label": "SEGMENT 1", "text": "..."},
-        {"label": "CTA", "text": "..."},
+        {"label": "HOOK", "text": "...", "index": 1},
+        {"label": "SEGMENT 1", "text": "...", "index": 2},
+        {"label": "CTA", "text": "...", "index": 3},
     ]
     """
-    # 跳过脚本文件头部（标题、元数据、---分隔线之前的内容）
-    # 找到第一个 --- 之后的内容开始解析
     parts = script_content.split("---", 1)
     body = parts[1] if len(parts) > 1 else script_content
 
     segments = []
     current_label = None
     current_lines = []
+    seg_index = 0
+
+    def _flush():
+        nonlocal seg_index
+        if current_label is None:
+            return
+        text = " ".join(current_lines).strip()
+        # 裁剪掉意外混入的 --- 后面内容
+        if " ---" in text:
+            text = text.split(" ---")[0].strip()
+        if text:
+            seg_index += 1
+            segments.append({
+                "label": current_label,
+                "text": text,
+                "index": seg_index,
+            })
 
     for line in body.splitlines():
-        match = SEGMENT_PATTERN.match(line.strip())
+        stripped = line.strip()
+
+        # 遇到 Part 3 / Part 4 停止解析
+        if re.match(r"^#+\s*Part\s*[34]", stripped, re.IGNORECASE):
+            break
+
+        match = SEGMENT_PATTERN.match(stripped)
         if match:
-            # 保存上一个段落
-            if current_label is not None:
-                text = " ".join(current_lines).strip()
-                if text:
-                    segments.append({"label": current_label, "text": text})
+            _flush()
             raw_label = match.group(1).strip().upper()
-            # 跳过 B-ROLL 段落
             if raw_label.startswith("B-ROLL"):
                 current_label = None
             else:
-                current_label = raw_label
+                # 提取完整标签（如 "SEGMENT 1"）
+                full_label = stripped.lstrip("[").split("]")[0].strip()
+                current_label = full_label
             current_lines = []
-        else:
-            # 过滤空行、代码块标记
-            stripped = line.strip()
-            if stripped and not stripped.startswith("```") and current_label:
+        elif current_label:
+            # 跳过画面描述行
+            if VISUAL_LINE.match(stripped):
+                continue
+            # 新格式：「旁白：xxx」
+            nm = NARRATION_LINE.match(stripped)
+            if nm:
+                current_lines.append(nm.group(1).strip())
+            elif stripped and not stripped.startswith("```") and not stripped.startswith("#"):
+                # 旧格式：普通文本行
                 current_lines.append(stripped)
 
-    # 保存最后一个段落
-    if current_label and current_lines:
-        text = " ".join(current_lines).strip()
-        if text:
-            segments.append({"label": current_label, "text": text})
-
+    _flush()
     return segments
 
 
@@ -233,9 +271,56 @@ class AzureTTS(TTSProvider):
             raise RuntimeError(f"Azure TTS 失败: {result.reason}")
 
 
+class EdgeTTSTTS(TTSProvider):
+    """Edge-TTS：微软 Edge 浏览器内置 TTS，完全免费，无需 API Key"""
+    def __init__(self):
+        try:
+            import edge_tts
+            self.edge_tts = edge_tts
+        except ImportError:
+            raise ImportError(
+                "请安装 edge-tts: pip install edge-tts"
+            )
+
+    def synthesize(self, text: str, output_path: Path, config: dict) -> None:
+        import asyncio
+
+        tts_cfg = config.get("tts", {})
+        voice_name = tts_cfg.get("voice_id", "zh-TW-HsiaoChenNeural")
+        rate = f"+{int((tts_cfg.get('speed', 1.0) - 1.0) * 100)}%"
+
+        # Edge-TTS 是异步的，需要在新的 event loop 里跑
+        async def _generate():
+            communicate = self.edge_tts.Communicate(text, voice_name, rate=rate)
+            await communicate.save(str(output_path))
+
+        # 重试机制：网络不稳定时自动重试 3 次
+        max_retries = 3
+        for attempt in range(1, max_retries + 1):
+            try:
+                try:
+                    loop = asyncio.get_running_loop()
+                    import concurrent.futures
+                    with concurrent.futures.ThreadPoolExecutor() as pool:
+                        future = pool.submit(asyncio.run, _generate())
+                        future.result(timeout=120)
+                except RuntimeError:
+                    asyncio.run(_generate())
+                return  # 成功则直接返回
+            except Exception as e:
+                if attempt < max_retries:
+                    wait_time = 2 ** attempt  # 2s, 4s
+                    print(f"[!] Edge-TTS 第 {attempt}/{max_retries-1} 次失败，{wait_time}s 后重试... ({e})")
+                    time.sleep(wait_time)
+                else:
+                    raise RuntimeError(f"Edge-TTS 重试 {max_retries} 次均失败: {e}") from e
+
+
 def get_tts_provider(config: dict) -> TTSProvider:
     provider = config.get("tts", {}).get("provider", "openai").lower()
     mapping = {
+        "edge-tts": EdgeTTSTTS,
+        "edgetts": EdgeTTSTTS,
         "elevenlabs": ElevenLabsTTS,
         "openai": OpenAITTS,
         "azure": AzureTTS,
@@ -289,24 +374,40 @@ def update_topic_status(channel: str, topic_id: str, new_status: str) -> None:
 # ──────────────────────────── 主流程 ────────────────────────────
 
 def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status: bool = False) -> Path:
-    """核心函数：生成配音 MP3 + 时间轴 JSON，返回音频文件路径"""
+    """
+    核心函数：生成配音 MP3 + 时间轴 JSON + 分镜独立音频文件，返回完整音频路径。
+
+    输出文件：
+      channels/{channel}/audio/{topic_id}.mp3           ← 完整配音（合并后）
+      channels/{channel}/audio/{topic_id}_timeline.json ← 时间轴（含 index / label / start / end）
+      channels/{channel}/audio/{topic_id}_shots/        ← 各分镜独立音频文件
+        01_HOOK.mp3
+        02_SEGMENT_1.mp3
+        ...
+    """
     topic = load_topic(channel, topic_id)
     script_file = find_script_file(channel, topic)
 
     console.print(f"\n[bold cyan]📖 读取脚本: {script_file.name}[/bold cyan]")
     script_content = script_file.read_text(encoding="utf-8")
 
-    # 解析脚本段落
+    # 解析脚本段落（支持新分镜格式 + 兼容旧格式）
     segments = parse_script_segments(script_content)
     if not segments:
         console.print("[red]❌ 未在脚本中找到任何有效段落（[HOOK]/[SEGMENT]/[CTA]）[/red]")
         sys.exit(1)
 
-    console.print(f"[green]✓ 解析到 {len(segments)} 个段落：{[s['label'] for s in segments]}[/green]")
+    console.print(
+        f"[green]✓ 解析到 {len(segments)} 个分镜：{[s['label'] for s in segments]}[/green]"
+    )
 
     # 准备输出目录
     audio_dir = ROOT / "channels" / channel / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
+
+    # 分镜独立音频目录
+    shots_dir = audio_dir / f"{topic_id}_shots"
+    shots_dir.mkdir(parents=True, exist_ok=True)
 
     # 获取 TTS provider
     provider_name = config.get("tts", {}).get("provider", "openai")
@@ -329,19 +430,29 @@ def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
 
-            for i, seg in enumerate(segments):
-                seg_label = seg["label"].replace(" ", "_")
-                seg_file = tmp_path / f"{topic_id}_{i:02d}_{seg_label}.mp3"
+            for seg in segments:
+                idx = seg.get("index", 0)
+                seg_label = seg["label"].replace(" ", "_").replace(":", "-")
+                tmp_file = tmp_path / f"{topic_id}_{idx:02d}_{seg_label}.mp3"
                 progress.update(task, description=f"合成: [{seg['label']}]")
 
-                tts.synthesize(seg["text"], seg_file, config)
-                segment_files.append((seg_file, seg["label"]))
+                tts.synthesize(seg["text"], tmp_file, config)
+                segment_files.append((tmp_file, seg["label"]))
+
+                # 同时复制一份到分镜独立音频目录
+                shot_file = shots_dir / f"{idx:02d}_{seg_label}.mp3"
+                shutil.copy2(str(tmp_file), str(shot_file))
+
                 progress.advance(task)
 
             # 合并所有段落
             progress.update(task, description="合并音频段落...")
             output_audio = audio_dir / f"{topic_id}.mp3"
             timeline = merge_audio_segments(segment_files, output_audio)
+
+    # 时间轴中加入 index 字段（对应分镜编号）
+    for i, item in enumerate(timeline):
+        item["index"] = segments[i].get("index", i + 1) if i < len(segments) else i + 1
 
     # 保存时间轴 JSON
     timeline_path = audio_dir / f"{topic_id}_timeline.json"
@@ -355,7 +466,8 @@ def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status
 
     total_duration = timeline[-1]["end"] if timeline else 0
     console.print(f"\n[bold green]✓ 配音合成完成！[/bold green]")
-    console.print(f"  音频: {output_audio}")
+    console.print(f"  完整音频: {output_audio}")
+    console.print(f"  分镜音频: {shots_dir} ({len(segments)} 个文件)")
     console.print(f"  时间轴: {timeline_path}")
     console.print(f"  总时长: {total_duration:.1f}s（约 {total_duration/60:.1f} 分钟）")
 
@@ -364,7 +476,7 @@ def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status
         update_topic_status(channel, topic_id, "producing")
         console.print(f"[dim]选题状态已更新: scripting → producing[/dim]")
 
-    console.print("\n[dim]下一步: 运行 compose_video.py 合成视频[/dim]")
+    console.print("\n[dim]下一步: 运行 generate_images.py 生成分镜图片，再运行 compose_video.py 合成视频[/dim]")
     return output_audio
 
 

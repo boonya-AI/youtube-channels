@@ -238,6 +238,16 @@ def _run_step_sync(channel: str, step: str, topic_id: str, schedule: bool):
             audio_path = synthesize_audio(channel, topic_id, config)
             yield _sse_event("log", {"text": f"✅ 配音合成完成: {audio_path}"})
 
+        elif step == "images":
+            if not topic_id:
+                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+                return
+            from generate_images import generate_images, parse_storyboard
+
+            yield _sse_event("log", {"text": f"🖼️ 开始生成分镜图片（SiliconFlow FLUX.1）..."})
+            shots = generate_images(channel, topic_id, config)
+            yield _sse_event("log", {"text": f"✅ 分镜图片生成完成，共 {len(shots)} 张"})
+
         elif step == "video":
             if not topic_id:
                 yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
@@ -309,8 +319,8 @@ async def api_run_step(body: PipelineStepRequest):
 @app.post("/api/pipeline/full")
 async def api_run_full_pipeline(body: PipelineFullRequest):
     """执行全流程 6 步（SSE 流式返回日志）"""
-    steps = ["topics", "script", "audio", "video", "upload", "analytics"]
-    step_names = ["💡 检查/生成选题", "📝 生成脚本", "🎙️ TTS 配音", "🎬 视频合成", "⬆️ 上传 YouTube", "📊 数据追踪"]
+    steps = ["topics", "script", "audio", "images", "video", "upload", "analytics"]
+    step_names = ["💡 检查/生成选题", "📝 生成脚本", "🎙️ TTS 配音", "🖼️ 生成分镜图片", "🎬 视频合成", "⬆️ 上传 YouTube", "📊 数据追踪"]
 
     async def event_stream():
         loop = asyncio.get_event_loop()
@@ -1628,6 +1638,116 @@ async def api_image_storyboard(request: Request):
     )
 
 
+# ═══════════════════════════════ 分镜预览 API ═══════════════════════════════
+
+
+@app.get("/api/channels/{channel}/topics/{topic_id}/storyboard")
+def api_get_storyboard(channel: str, topic_id: str):
+    """
+    获取选题的分镜预览数据：
+      - 分镜列表（旁白 + 画面描述 + 图片是否存在）
+      - 各分镜独立音频文件状态
+    """
+    topic_id = topic_id.zfill(3)
+    from generate_images import parse_storyboard
+
+    result = {
+        "topic_id": topic_id,
+        "shots": [],
+        "images_dir_exists": False,
+        "shots_audio_count": 0,
+    }
+
+    # 1. 解析脚本的分镜信息
+    scripts_dir = ROOT / "channels" / channel / "scripts"
+    script_matches = list(scripts_dir.glob(f"{topic_id}_*.md"))
+    if script_matches:
+        script_content = script_matches[0].read_text(encoding="utf-8")
+        shots = parse_storyboard(script_content)
+
+        images_dir = ROOT / "channels" / channel / "images" / topic_id
+        shots_audio_dir = ROOT / "channels" / channel / "audio" / f"{topic_id}_shots"
+
+        for shot in shots:
+            idx = shot["index"]
+            label = shot["label"]
+            visual = shot.get("visual_prompt", "")
+
+            # 检查对应图片是否存在
+            img_name = f"{idx:02d}_{label.replace(' ', '_')}.jpg"
+            img_path = images_dir / img_name
+            image_url = f"/channels/{channel}/images/{topic_id}/{img_name}" if img_path.exists() else ""
+
+            # 检查对应音频是否存在
+            audio_name = f"{idx:02d}_{label.replace(' ', '_')}.mp3"
+            audio_path = shots_audio_dir / audio_name
+            audio_url = f"/channels/{channel}/audio/{topic_id}_shots/{audio_name}" if audio_path.exists() else ""
+
+            result["shots"].append({
+                "index": idx,
+                "label": label,
+                "narration": shot.get("narration", ""),
+                "visual_prompt": visual,
+                "image_exists": img_path.exists(),
+                "image_url": image_url,
+                "audio_exists": audio_path.exists(),
+                "audio_url": audio_url,
+            })
+
+        result["images_dir_exists"] = images_dir.exists()
+        result["shots_audio_count"] = len(list(shots_audio_dir.glob("*.mp3"))) if shots_audio_dir.exists() else 0
+
+    return result
+
+
+@app.post("/api/channels/{channel}/topics/{topic_id}/storyboard/regenerate-image/{shot_index}")
+def api_regenerate_shot_image(channel: str, topic_id: str, shot_index: int):
+    """重新生成指定分镜的图片"""
+    import sys
+    topic_id = topic_id.zfill(3)
+
+    config = _load_config(channel)
+    from generate_images import generate_images
+    # 只重新生成指定索引的图片（需要修改 generate_images 支持单张重生成）
+    # 简化方案：调用 generate_images 的内部逻辑
+    from generate_images import (
+        find_script_file, parse_storyboard,
+        generate_image_siliconflow, load_config as _load_cfg,
+    )
+    from pathlib import Path as P
+    import os as _os
+
+    api_key = _os.environ.get("SILICONFLOW_API_KEY", "")
+    if not api_key:
+        raise HTTPException(400, "未配置 SILICONFLOW_API_KEY")
+
+    script_file = find_script_file(channel, topic_id)
+    script_content = script_file.read_text(encoding="utf-8")
+    shots = parse_storyboard(script_content)
+
+    target = None
+    for s in shots:
+        if s["index"] == shot_index:
+            target = s
+            break
+    if not target:
+        raise HTTPException(404, f"分镜 {shot_index} 不存在")
+
+    images_dir = ROOT / "channels" / channel / "images" / topic_id
+    images_dir.mkdir(parents=True, exist_ok=True)
+    img_path = images_dir / f"{shot_index:02d}_{target['label'].replace(' ', '_')}.jpg"
+
+    ok = generate_image_siliconflow(
+        prompt=target["visual_prompt"],
+        output_path=img_path,
+        api_key=api_key,
+    )
+    if not ok:
+        raise HTTPException(500, f"图片生成失败，请检查 SiliconFlow API Key 和网络连接")
+
+    return {"ok": True, "index": shot_index, "path": str(img_path)}
+
+
 # ═══════════════════════════════ 静态文件（前端 HTML） ═══════════════════════════════
 
 # 中间件：给静态文件加 Cache-Control: no-cache，防止开发期间浏览器缓存旧版本
@@ -1643,6 +1763,9 @@ class NoCacheMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(NoCacheMiddleware)
+
+# 挂载 channels 目录，供前端访问分镜图片和音频（/channels/{ch}/images/...）
+app.mount("/channels", StaticFiles(directory=str(ROOT / "channels")), name="channels")
 
 # 挂载静态文件目录（必须在所有 API 路由之后）
 app.mount("/", StaticFiles(directory=str(ROOT / "web" / "static"), html=True), name="static")
