@@ -1,0 +1,44 @@
+[
+  {
+    "shot_idx": 0,
+    "file": "01_HOOK_-_0-00-0-20.mp3",
+    "start": 0.0,
+    "duration": 11.4,
+    "end": 11.4
+  },
+  {
+    "shot_idx": 1,
+    "file": "02_SEGMENT_1_-_0-20-2-00.mp3",
+    "start": 11.4,
+    "duration": 11.93,
+    "end": 23.33
+  },
+  {
+    "shot_idx": 2,
+    "file": "03_SEGMENT_2_-_2-00-4-00.mp3",
+    "start": 23.33,
+    "duration": 15.58,
+    "end": 38.91
+  },
+  {
+    "shot_idx": 3,
+    "file": "04_SEGMENT_3_-_4-00-6-00.mp3",
+    "start": 38.91,
+    "duration": 14.38,
+    "end": 53.29
+  },
+  {
+    "shot_idx": 4,
+    "file": "05_SEGMENT_4_-_6-00-8-00.mp3",
+    "start": 53.29,
+    "duration": 13.44,
+    "end": 66.73
+  },
+  {
+    "shot_idx": 5,
+    "file": "06_CTA_-_8-00-8-30.mp3",
+    "start": 66.73,
+    "duration": 10.56,
+    "end": 77.29
+  }
+]

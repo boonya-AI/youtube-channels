@@ -1,0 +1,51 @@
+{
+  "topic_id": "001",
+  "channel": "science-life",
+  "provider": "pollinations",
+  "model": "pollinations",
+  "image_size": "1920x1080",
+  "shots": [
+    {
+      "index": 1,
+      "label": "HOOK - 0:00-0:20",
+      "narration": "你有沒有經歷過，快睡著時突然感覺自己在下墜，然後猛地抖了一下驚醒？其實這個現象有個正式的科學名字，叫做「肌陣攣」。",
+      "visual_prompt": "A person falling asleep in bed, suddenly jolting awake with a startled expression, soft bedroom lighting, cinematic, realistic",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\01_HOOK_-_0-00-0-20.jpg"
+    },
+    {
+      "index": 2,
+      "label": "SEGMENT 1 - 0:20-2:00",
+      "narration": "肌陣攣是指肌肉突然不自主的收縮。它通常發生在你從清醒進入睡眠的過渡階段，也就是科學上說的「第一階段睡眠」。",
+      "visual_prompt": "Close-up of brain neural activity visualization, glowing synapses firing in blue and purple, dark background, scientific diagram style",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\02_SEGMENT_1_-_0-20-2-00.jpg"
+    },
+    {
+      "index": 3,
+      "label": "SEGMENT 2 - 2:00-4:00",
+      "narration": "有一種很有意思的進化論解釋：我們的祖先是睡在樹上的。當身體放鬆準備入睡時，大腦誤以為你快要從樹上掉下來，於是緊急發出命令讓肌肉收縮，把你「抓住」。",
+      "visual_prompt": "Ancient humans sleeping in a large tree at night, jungle environment, moonlight filtering through leaves, dramatic illustration style",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\03_SEGMENT_2_-_2-00-4-00.jpg"
+    },
+    {
+      "index": 4,
+      "label": "SEGMENT 3 - 4:00-6:00",
+      "narration": "現代神經科學的解釋更精確。當你進入淺睡眠時，大腦的網狀激活系統還沒完全關閉，偶爾會誤發一次「全身動員」的訊號，導致肌肉突然收縮。",
+      "visual_prompt": "Cross-section of human brain with highlighted reticular activating system, neon green neural pathways, dark anatomical background",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\04_SEGMENT_3_-_4-00-6-00.jpg"
+    },
+    {
+      "index": 5,
+      "label": "SEGMENT 4 - 6:00-8:00",
+      "narration": "你越累、越焦慮、咖啡喝得越多，就越容易發生肌陣攣。因為這些狀態會讓你的神經系統處於更高的激活水平，更難平穩地過渡到睡眠。",
+      "visual_prompt": "Tired person drinking coffee at desk late at night, scattered papers, desk lamp, exhausted expression, moody photography",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\05_SEGMENT_4_-_6-00-8-00.jpg"
+    },
+    {
+      "index": 6,
+      "label": "CTA - 8:00-8:30",
+      "narration": "下次你睡覺抖一下，不用怕——那只是你的大腦還沒學會你不住在樹上了。喜歡這個頻道的話，記得訂閱！",
+      "visual_prompt": "Peaceful person sleeping soundly, cozy bedroom, warm lighting, with a small animated tree illustration in corner, soft and friendly",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\001\\06_CTA_-_8-00-8-30.jpg"
+    }
+  ]
+}

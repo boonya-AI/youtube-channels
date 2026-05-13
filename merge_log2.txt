@@ -1,0 +1,24 @@
+C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\pydub\utils.py:170: RuntimeWarning: Couldn't find ffmpeg or avconv - defaulting to ffmpeg, but may not work
+  warn("Couldn't find ffmpeg or avconv - defaulting to ffmpeg, but may not work", RuntimeWarning)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\pydub\utils.py:198: RuntimeWarning: Couldn't find ffprobe or avprobe - defaulting to ffprobe, but may not work
+  warn("Couldn't find ffprobe or avprobe - defaulting to ffprobe, but may not work", RuntimeWarning)
+找到 6 个音频文件
+ffmpeg: C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe
+执行合并...
+✅ 合并完成: 001.mp3
+Traceback (most recent call last):
+  File "d:\AI\python\projects\youtube-channels\merge_audio.py", line 80, in <module>
+    merge_with_ffmpeg()
+  File "d:\AI\python\projects\youtube-channels\merge_audio.py", line 65, in merge_with_ffmpeg
+    dur = get_duration(fp) / 1000.0  # ms → s
+  File "d:\AI\python\projects\youtube-channels\merge_audio.py", line 21, in get_duration
+    return len(AudioSegment.from_file(str(mp3_path)))  # milliseconds
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\pydub\audio_segment.py", line 728, in from_file
+    info = mediainfo_json(orig_file, read_ahead_limit=read_ahead_limit)
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\pydub\utils.py", line 274, in mediainfo_json
+    res = Popen(command, stdin=stdin_parameter, stdout=PIPE, stderr=PIPE)
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\subprocess.py", line 951, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\subprocess.py", line 1420, in _execute_child
+    hp, ht, pid, tid = _winapi.CreateProcess(executable, args,
+FileNotFoundError: [WinError 2] 系统找不到指定的文件。

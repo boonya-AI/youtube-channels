@@ -1,0 +1,9 @@
+找到 6 个音频文件
+ffmpeg: C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe
+执行合并...
+Traceback (most recent call last):
+  File "d:\AI\python\projects\youtube-channels\merge_audio.py", line 75, in <module>
+    merge_with_ffmpeg()
+  File "d:\AI\python\projects\youtube-channels\merge_audio.py", line 51, in merge_with_ffmpeg
+    print(f"\u2705 合并完成: {output.name}")
+UnicodeEncodeError: 'gbk' codec can't encode character '\u2705' in position 0: illegal multibyte sequence

@@ -1,0 +1,51 @@
+{
+  "topic_id": "002",
+  "channel": "science-life",
+  "provider": "pollinations",
+  "model": "pollinations",
+  "image_size": "1920x1080",
+  "shots": [
+    {
+      "index": 1,
+      "label": "HOOK - 0:00-0:15",
+      "narration": "你現在讀到這句話，是不是突然覺得嘴巴好酸、好想打一個大大的哈欠？這不是你的錯覺，也不是什麼神秘力量，而是你的大腦正在偷偷做一件超神奇的事。等等——答案一出，保證讓你下巴掉下來！",
+      "visual_prompt": "A close-up of a person's face mid-yawn, with mouth wide open and eyes slightly watering, soft sunset light streaming through a window, warm and intimate atmosphere, high detail on skin texture, slow motion effect.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\01_HOOK_-_0-00-0-15.jpg"
+    },
+    {
+      "index": 2,
+      "label": "SEGMENT 1 - 0:15-1:15",
+      "narration": "一切要從1990年代說起。義大利科學家Giacomo Rizzolatti在研究猴子的大腦時，意外發現一件怪事。當猴子伸手去抓東西時，大腦某個區域會亮起來；但當猴子只是「看著」別人抓東西時——你猜怎麼著？同一區的神經元居然也亮了！科學家嚇了一跳，把這些神經元取名為「鏡像神經元」。簡單說，它們就像你大腦裡的偷學狂：你看到別人做什麼，你的大腦就忍不住自己模擬一遍。打哈欠會傳染？就是因為你的鏡像神經元在說：「欸！大家一起來！」",
+      "visual_prompt": "A science animation showing a macaque monkey's brain with glowing red mirror neurons as it reaches for a peanut, then switching to the same monkey observing another monkey reaching, the same brain area lighting up in blue. High contrast, scientific illustration style, neural pathways glowing.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\02_SEGMENT_1_-_0-15-1-15.jpg"
+    },
+    {
+      "index": 3,
+      "label": "SEGMENT 2 - 1:15-2:30",
+      "narration": "但鏡像神經元可不是無差別模仿。科學家發現，哈欠傳染其實跟「同理心」有直接關係。2005年，普林斯頓大學做了一個超有趣的實驗：他們讓受試者看打哈欠的影片，同時測量他們的大腦活動。結果顯示，越是容易被哈欠傳染的人，大腦中負責同理心的區域——前扣帶皮層——就越活躍。數據超驚人：87%的人會被別人打哈欠傳染，但你如果遇到一個跟你不熟的人，傳染率就會掉到只有40%。換句話說，哈欠傳染，是你的大腦在偷偷說：「嘿，我懂你的感覺！」",
+      "visual_prompt": "Split screen showing a person watching a yawning video on a tablet while an fMRI scan beside them lights up in red in the anterior cingulate cortex. Dark room, blue light from screen illuminating face, futuristic medical lab aesthetic, dramatic lighting.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\03_SEGMENT_2_-_1-15-2-30.jpg"
+    },
+    {
+      "index": 4,
+      "label": "SEGMENT 3 - 2:30-3:45",
+      "narration": "不只人類會這樣，動物也是！科學家發現，黑猩猩、狗、甚至連海獅都會被同伴的哈欠傳染。尤其是狗，牠們不僅會對其他狗打哈欠，還會對人類主人打哈欠——而且越跟主人親近的狗，傳染率越高。瑞典有一項研究甚至發現，狗看見陌生人打哈欠的反應遠低於看見主人。這說明什麼？哈欠傳染不是單純的模仿動作，而是演化留下來的「社會連結訊號」——你的祖先在幾百萬年前，可能就是用打哈欠來告訴同伴：「我們是一夥的，放心睡覺吧！」",
+      "visual_prompt": "A golden retriever lying on a carpet yawning while its owner yawns on the couch beside it. Warm living room light, cozy home atmosphere, shallow depth of field focusing on the dog's face with owner blurred in background, natural daylight from window.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\04_SEGMENT_3_-_2-30-3-45.jpg"
+    },
+    {
+      "index": 5,
+      "label": "SEGMENT 4 - 3:45-4:40",
+      "narration": "那...如果有人完全不會被傳染呢？科學家把目光轉向自閉症患者。好幾項研究發現，自閉症譜系的孩子在看到別人打哈欠時，幾乎不會跟著打。為什麼？因為他們的鏡像神經元系統的運作方式和一般人不同，導致他們比較難「感同身受」。不過這不代表他們沒有同理心，只是表達方式不一樣。有趣的是，有些自閉症患者在經過社會互動訓練後，開始會跟著打哈欠了——這代表哈欠傳染不僅是大腦的反射，還可以被學習！",
+      "visual_prompt": "A child with autism sitting at a desk looking at a tablet showing a yawning face; the child remains calm, not yawning; a brain scan overlay shows reduced neural activity in mirror neuron areas compared to a neurotypical brain. Clean white background, clinical but warm, educational infographic style.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\05_SEGMENT_4_-_3-45-4-40.jpg"
+    },
+    {
+      "index": 6,
+      "label": "CTA - 4:40-5:00",
+      "narration": "下次你看到有人打哈欠，先別急著忍住。試著觀察一下：你身邊誰最快跟著打？那個人，很可能就是你身邊最有同理心的朋友！如果想探索更多大腦的秘密，記得訂閱「科學的人生」，我們每週帶你顛覆一次常識。現在——給自己一個超大的哈欠吧！",
+      "visual_prompt": "A person smiling mid-yawn, then winking at the camera, surrounded by floating brain icons and glowing neuron connections. Colorful, energetic, friendly YouTube end screen style with \"Subscribe\" button and channel logo.",
+      "image_path": "d:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\002\\06_CTA_-_4-40-5-00.jpg"
+    }
+  ]
+}
