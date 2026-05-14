@@ -149,6 +149,148 @@ function initPipeline(){
   // 同步频道选择器
   const pch = $('pipelineChannel');
   if(pch && currentChannel) pch.value = currentChannel;
+  // 自动加载状态
+  if(currentChannel){
+    refreshPipelineStatus();
+  }
+}
+
+/* ════════════════ Pipeline 状态刷新（新增） ════════════════ */
+let _pipelineStatusCache = null;  // 缓存最近一次状态
+
+async function refreshPipelineStatus(){
+  const channel = $('pipelineChannel') ? $('pipelineChannel').value : currentChannel;
+  if(!channel) return;
+  const topicId = ($('pipelineTopicId') ? $('pipelineTopicId').value.trim() : '') || '';
+  
+  try{
+    const status = await api('/pipeline/status?channel='+encodeURIComponent(channel)+'&topic_id='+encodeURIComponent(topicId));
+    _pipelineStatusCache = status;
+    _updateStepCards(status);
+    _updateProgressBar(status);
+    _updateLockStatus(status);
+  } catch(e){
+    console.warn('刷新 pipeline 状态失败:', e.message);
+  }
+}
+
+function onPipelineChannelChange(){
+  currentChannel = $('pipelineChannel').value;
+  refreshPipelineStatus();
+}
+
+function onTopicIdChange(){
+  refreshPipelineStatus();
+}
+
+function _updateStepCards(status){
+  if(!status || !status.steps) return;
+  
+  for(const step of status.steps){
+    const card = document.querySelector(`.step-card[data-step-id="${step.id}"]`);
+    if(!card) continue;
+    
+    const badge = $(`badge-${step.id}`);
+    const btn = card.querySelector(`.btn-step`);
+    
+    // 移除旧状态 class
+    card.classList.remove('step-card-ready','step-card-done','step-card-running','step-card-locked','step-card-failed');
+    if(btn) btn.disabled = false;
+    if(btn) btn.style.opacity = '1';
+    
+    // 设置新状态
+    if(step.status === 'done'){
+      card.classList.add('step-card-done');
+      if(badge){ badge.className = 'step-badge badge-done'; badge.textContent = '\u2705 已完成'; }
+      if(btn) { btn.textContent = '\uD83D\uDD04 重跑'; btn.style.opacity = '0.7'; }
+    } else if(step.status === 'failed'){
+      card.classList.add('step-card-failed');
+      if(badge){ badge.className = 'step-badge badge-failed'; badge.textContent = '\u274c 失败'; }
+      if(btn) { btn.textContent = '🔄 重试'; }
+    } else if(step.status === 'running'){
+      card.classList.add('step-card-running');
+      if(badge){ badge.className = 'step-badge badge-running'; badge.textContent = '\u23f3 执行中...'; }
+      if(btn) { btn.disabled = true; btn.style.opacity = '.4'; btn.textContent = '执行中...'; }
+    } else {
+      // pending — 检查前置依赖
+      if(badge){ badge.className = 'step-badge badge-pending'; badge.textContent = '\u23f3 待执行'; }
+      
+      // 检查前置是否满足
+      let prereqOk = true;
+      for(const s of status.steps){
+        if(s.id !== step.id && step.prerequisites && step.prerequisites.includes(s.id)){
+          if(s.status !== 'done') prereqOk = false;
+        }
+      }
+      
+      if(!prereqOk && step.prerequisites && step.prerequisites.length > 0){
+        card.classList.add('step-card-locked');
+        if(btn) { btn.disabled = true; btn.style.opacity = '.4'; }
+      } else {
+        card.classList.add('step-card-ready');
+        if(step.id === 'analytics') card.classList.add('step-card-ready');  // analytics 始终可点
+      }
+    }
+  }
+}
+
+function _updateProgressBar(status){
+  if(!status || !status.steps) return;
+  const wrap = $('pipelineProgressWrap');
+  const bar = $('progressBar');
+  const pct = $('progressPercent');
+  if(!wrap || !bar || !pct) return;
+  
+  const doneCount = status.steps.filter(s => s.status === 'done').length;
+  const total = status.steps.length;
+  const percent = Math.round(doneCount / total * 100);
+  
+  wrap.style.display = 'block';
+  bar.style.width = percent + '%';
+  pct.textContent = percent + '% (' + doneCount + '/' + total + ')';
+}
+
+function _updateLockStatus(status){
+  if(!status || !status.lock) return;
+  const dot = $('statusDot');
+  const text = $('statusText');
+  
+  if(status.lock.is_locked){
+    if(dot){
+      dot.style.background = '#F59E0B';
+      dot.style.boxShadow = '0 0 8px #F59E0B';
+    }
+    if(text) text.textContent = `运行中 (${status.lock.info?.holder || '?'})`;
+    // 显示锁定覆盖层
+    _showLockOverlay(true, status.lock);
+  } else {
+    if(dot){
+      dot.style.background = '#22C55E';
+      dot.style.boxShadow = '0 0 8px #22C55E';
+    }
+    if(text) text.textContent = '就绪';
+    _showLockOverlay(false);
+  }
+}
+
+function _showLockOverlay(show, lockInfo){
+  // 移除已有的 overlay
+  document.querySelectorAll('.lock-overlay').forEach(el => el.remove());
+  
+  if(show && lockInfo){
+    const grid = $('stepsGrid');
+    if(grid){
+      const overlay = document.createElement('div');
+      overlay.className = 'lock-overlay';
+      overlay.id = 'lockOverlay';
+      overlay.innerHTML = `<span>🔒 Pipeline 正在被 ${lockInfo.holder || '?'} 占用</span>`;
+      grid.style.position = 'relative';
+      grid.appendChild(overlay);
+    }
+  } else {
+    const grid = $('stepsGrid');
+    if(grid) grid.style.position = '';
+  }
 }
 
 /* ════════════════ Dashboard ════════════════ */
@@ -370,10 +512,14 @@ function startSSE(url, body){
             if(eventType==='log'){
               appendLog(data.text);
             } else if(eventType==='error'){
-              const errorTypeMap = {config:'API Key 未配置',network:'网络连接失败',youtube:'YouTube 访问失败',auth:'认证失败',file:'文件不存在',param:'参数错误',pipeline:'Pipeline 执行错误'};
-              const prefix = errorTypeMap[data.type]||data.type;
+              const errorTypeMap = {config:'API Key 未配置',network:'网络连接失败',youtube:'YouTube 访问失败',auth:'认证失败',file:'文件不存在',param:'参数错误',pipeline:'Pipeline 执行错误',locked:'🔒 并发冲突',prerequisite:'⬆️ 前置未完成'};
+              const prefix = errorTypeMap[data.type] || data.type;
               toast(`${prefix}：${data.message}`,'error');
-              appendLog(`\n❌ [${prefix}] ${data.message}`);
+              appendLog(`\n\u274c [${prefix}] ${data.message}`);
+              // 特殊处理：如果是 locked 或 prerequisite，刷新状态
+              if(data.type === 'locked' || data.type === 'prerequisite'){
+                setTimeout(refreshPipelineStatus, 1000);
+              }
             } else if(eventType==='done'){
               if(data.success){
                 toast('步骤执行完成 ✓','success');
@@ -406,6 +552,8 @@ function finishSSE(){
   const btnFull = $('btnFullPipeline');
   if(btnFull) btnFull.disabled = false;
   setTimeout(clearStepHighlight, 2000);
+  // 执行完成后刷新步骤状态
+  setTimeout(refreshPipelineStatus, 500);
 }
 
 function runStep(step){
@@ -1914,9 +2062,10 @@ function playShotAudio(url, idx){
 }
 
 
+document.addEventListener('DOMContentLoaded', function() {
   // Loading overlay
   document.body.insertAdjacentHTML('beforeend', '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px"><div class="spinner" style="width:40px;height:40px;border-width:3px"></div><div style="color:var(--text-dim);font-size:14px">正在连接服务器...</div></div>');
-  
+
   // 先加载导航和Tab按钮，再加载频道数据，最后加载默认tab内容
   loadComponent('nav-container', '/components/nav.html')
     .then(() => loadComponent('tabnav-container', '/components/tabnav.html'))
@@ -1933,4 +2082,4 @@ function playShotAudio(url, idx){
       }
       console.error('Init failed:', err);
     });
-})();
+});

@@ -195,100 +195,168 @@ def _classify_error(e: Exception) -> tuple[str, str]:
 
 
 def _run_step_sync(channel: str, step: str, topic_id: str, schedule: bool):
-    """同步执行单个 pipeline 步骤，yield SSE 事件"""
+    """同步执行单个 pipeline 步骤，yield SSE 事件
+    
+    改进版（集成 PipelineState）：
+      1. 运行前：获取运行锁 + 检查前置依赖
+      2. 运行中：正常 yield 日志
+      3. 运行后：标记步骤状态 + 释放锁
+    """
     config = _load_config(channel)
+
+    # ═══ 创建 PipelineState 实例 ═══
+    from state import PipelineState
+    state = PipelineState(channel, topic_id)
+
+    # ═══ 尝试获取运行锁（防止并发执行） ═══
+    if not state.try_lock("web", step):
+        lock_info = state._get_lock_info()
+        holder = lock_info.get("holder", "unknown") if lock_info else "unknown"
+        locked_step = lock_info.get("step", "") if lock_info else ""
+        yield _sse_event("error", {
+            "type": "locked",
+            "message": f"Pipeline 正在执行中（持有者: {holder}, 步骤: {locked_step}），请等待完成后再试",
+        })
+        return
+
+    # ═══ 前置依赖检查 ═══
+    prereq_ok, prereq_msg = state.check_prerequisite(step)
+    if not prereq_ok:
+        state.release_lock()
+        yield _sse_event("error", {
+            "type": "prerequisite",
+            "message": prereq_msg,
+        })
+        return
 
     try:
         if step == "topics":
-            yield _sse_event("log", {"text": f"🔍 检查选题库..."})
-            from generate_topics import generate_topics, save_topics
-
-            pending = [t for t in _load_topics(channel) if t.get("status") == "pending"]
-            if len(pending) >= 5:
-                yield _sse_event("log", {"text": f"✅ 已有 {len(pending)} 个 pending 选题，无需补充"})
-                best = max(pending, key=lambda t: t.get("estimated_virality", 0))
-                yield _sse_event("log", {"text": f"📌 推荐选题: {best['id']} — {best.get('topic', '')} (潜力:{best.get('estimated_virality', '?')})"})
-            else:
-                yield _sse_event("log", {"text": f"⚠️ pending 选题不足（{len(pending)} 个），开始生成..."})
-                count = config.get("ai", {}).get("topics_per_batch", 30)
-                new_topics = generate_topics(channel, count)
-                save_topics(channel, new_topics)
-                yield _sse_event("log", {"text": f"✅ 已生成并保存 {len(new_topics)} 个选题"})
-
+            yield from _exec_topics(channel, config, state)
         elif step == "script":
-            if not topic_id:
-                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
-                return
-            from generate_script import load_topic, generate_script, save_script, update_topic_status
-
-            topic = load_topic(channel, topic_id)
-            yield _sse_event("log", {"text": f"📝 正在生成脚本：{topic.get('topic', '')}"})
-            script = generate_script(channel, topic, config)
-            script_path = save_script(channel, topic, script)
-            update_topic_status(channel, topic_id, "scripting")
-            yield _sse_event("log", {"text": f"✅ 脚本已保存: {script_path}"})
-
-        elif step == "audio":
-            if not topic_id:
-                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
-                return
-            from synthesize_audio import synthesize_audio
-
-            yield _sse_event("log", {"text": f"🎙️ 开始 TTS 配音合成..."})
-            audio_path = synthesize_audio(channel, topic_id, config)
-            yield _sse_event("log", {"text": f"✅ 配音合成完成: {audio_path}"})
-
+            yield from _exec_script(channel, topic_id, config, state)
         elif step == "images":
-            if not topic_id:
-                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
-                return
-            from generate_images import generate_images, parse_storyboard
-
-            yield _sse_event("log", {"text": f"🖼️ 开始生成分镜图片（SiliconFlow FLUX.1）..."})
-            shots = generate_images(channel, topic_id, config)
-            yield _sse_event("log", {"text": f"✅ 分镜图片生成完成，共 {len(shots)} 张"})
-
+            yield from _exec_images(channel, topic_id, config, state)
+        elif step == "audio":
+            yield from _exec_audio(channel, topic_id, config, state)
         elif step == "video":
-            if not topic_id:
-                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
-                return
-            from compose_video import run_compose
-
-            yield _sse_event("log", {"text": f"🎬 开始视频合成..."})
-            video_path = run_compose(channel, topic_id, config)
-            yield _sse_event("log", {"text": f"✅ 视频合成完成: {video_path}"})
-
+            yield from _exec_video(channel, topic_id, config, state)
         elif step == "upload":
-            if not topic_id:
-                yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
-                return
-            from upload import run_upload
-
-            yield _sse_event("log", {"text": f"⬆️ 开始上传到 YouTube..."})
-            video_id = run_upload(channel, topic_id, config, schedule=schedule)
-            yield _sse_event("log", {"text": f"✅ 上传完成，Video ID: {video_id}"})
-
+            yield from _exec_upload(channel, topic_id, config, schedule, state)
         elif step == "analytics":
-            from analytics import run_daily_report
-
-            yield _sse_event("log", {"text": f"📊 开始数据追踪..."})
-            stats = run_daily_report(channel, config)
-            yield _sse_event("log", {"text": f"✅ 数据追踪完成，共 {len(stats)} 个视频"})
-
+            yield from _exec_analytics(channel, config, state)
         else:
             yield _sse_event("error", {"type": "param", "message": f"未知步骤: {step}"})
             return
 
+        # 标记步骤完成
+        state.mark_done(step)
         yield _sse_event("done", {"step": step, "success": True})
 
     except SystemExit:
-        # pipeline 里的 sys.exit() 不应该杀掉 web 服务
         yield _sse_event("error", {"type": "pipeline", "message": f"步骤 {step} 执行中断（pipeline 调用了 sys.exit）"})
+        state.mark_failed(step, "sys.exit() called")
     except Exception as e:
         err_type, err_msg = _classify_error(e)
-        yield _sse_event("log", {"text": f"❌ {err_msg}"})
+        yield _sse_event("log", {"text": f"\u274c {err_msg}"})
         yield _sse_event("log", {"text": traceback.format_exc()[-500:]})
         yield _sse_event("error", {"type": err_type, "message": err_msg})
+        state.mark_failed(step, err_msg)
+    finally:
+        # 无论成功失败，都释放锁
+        state.release_lock()
+
+
+# ═════════════════ 各步骤执行函数（从 _run_step_sync 中拆出） ════════════════════
+
+def _exec_topics(channel: str, config: dict, state):
+    """Step 1: 检查选题库，不足时生成"""
+    yield _sse_event("log", {"text": f"\U0001f50d 检查选题库..."})
+    from generate_topics import generate_topics, save_topics
+
+    pending = [t for t in _load_topics(channel) if t.get("status") == "pending"]
+    if len(pending) >= 5:
+        yield _sse_event("log", {"text": f"\u2705 已有 {len(pending)} 个 pending 选题，无需补充"})
+        best = max(pending, key=lambda t: t.get("estimated_virality", 0))
+        yield _sse_event("log", {"text": f"\U0001f4cc 推荐选题: {best['id']} \u2014 {best.get('topic', '')} (潜力:{best.get('estimated_virality', '?')})"})
+    else:
+        yield _sse_event("log", {"text": f"\u26a0\ufe0f pending 选题不足（{len(pending)} 个），开始生成..."})
+        count = config.get("ai", {}).get("topics_per_batch", 30)
+        new_topics = generate_topics(channel, count)
+        save_topics(channel, new_topics)
+        yield _sse_event("log", {"text": f"\u2705 已生成并保存 {len(new_topics)} 个选题"})
+
+
+def _exec_script(channel: str, topic_id: str, config: dict, state):
+    """Step 2: 生成视频脚本"""
+    if not topic_id:
+        yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+        return
+    from generate_script import load_topic, generate_script, save_script, update_topic_status
+
+    topic = load_topic(channel, topic_id)
+    yield _sse_event("log", {"text": f"\U0001f4dd 正在生成脚本：{topic.get('topic', '')}"})
+    script = generate_script(channel, topic, config)
+    script_path = save_script(channel, topic, script)
+    update_topic_status(channel, topic_id, "scripting")
+    yield _sse_event("log", {"text": f"\u2705 脚本已保存: {script_path}"})
+
+
+def _exec_images(channel: str, topic_id: str, config: dict, state):
+    """Step 3: 生成分镜图片"""
+    if not topic_id:
+        yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+        return
+    from generate_images import generate_images
+
+    yield _sse_event("log", {"text": f"\U0001f5bc\ufe0f 开始生成分镜图片..."})
+    shots = generate_images(channel, topic_id, config)
+    yield _sse_event("log", {"text": f"\u2705 分镜图片生成完成，共 {len(shots)} 张"})
+
+
+def _exec_audio(channel: str, topic_id: str, config: dict, state):
+    """Step 4: TTS 配音合成"""
+    if not topic_id:
+        yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+        return
+    from synthesize_audio import synthesize_audio
+
+    yield _sse_event("log", {"text": f"\U0001f399\ufe0f 开始 TTS 配音合成..."})
+    audio_path = synthesize_audio(channel, topic_id, config)
+    yield _sse_event("log", {"text": f"\u2705 配音合成完成: {audio_path}"})
+
+
+def _exec_video(channel: str, topic_id: str, config: dict, state):
+    """Step 5: 视频合成"""
+    if not topic_id:
+        yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+        return
+    from compose_video import run_compose
+
+    yield _sse_event("log", {"text": f"\U0001f3ac 开始视频合成..."})
+    video_path = run_compose(channel, topic_id, config)
+    yield _sse_event("log", {"text": f"\u2705 视频合成完成: {video_path}"})
+
+
+def _exec_upload(channel: str, topic_id: str, config: dict, schedule: bool, state):
+    """Step 6: 上传到 YouTube"""
+    if not topic_id:
+        yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
+        return
+    from upload import run_upload
+
+    yield _sse_event("log", {"text": f"\u2b06\ufe0f 开始上传到 YouTube..."})
+    video_id = run_upload(channel, topic_id, config, schedule=schedule)
+    state.mark_done("upload", extra={"video_id": video_id})
+    yield _sse_event("log", {"text": f"\u2705 上传完成，Video ID: {video_id}"})
+
+
+def _exec_analytics(channel: str, config: dict, state):
+    """Step 7: 数据追踪"""
+    from analytics import run_daily_report
+
+    yield _sse_event("log", {"text": f"\U0001f4ca 开始数据追踪..."})
+    stats = run_daily_report(channel, config)
+    yield _sse_event("log", {"text": f"\u2705 数据追踪完成，共 {len(stats)} 个视频"})
 
 
 @app.post("/api/pipeline/step")
@@ -314,6 +382,22 @@ async def api_run_step(body: PipelineStepRequest):
             yield chunk
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.get("/api/pipeline/status")
+async def api_pipeline_status(channel: str, topic_id: Optional[str] = Query("")):
+    """
+    查询指定 channel + topic 的 pipeline 完整状态。
+    
+    返回：
+      - 各步骤完成状态（done/pending/failed）
+      - 前置依赖关系
+      - 运行锁状态
+      - 产出物存在性
+    """
+    from state import PipelineState
+    state = PipelineState(channel, topic_id)
+    return state.get_status()
 
 
 @app.post("/api/pipeline/full")

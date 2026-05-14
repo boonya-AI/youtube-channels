@@ -1,71 +1,123 @@
-<!-- ════════════════ Tab 3: 流水线 ════════════════ -->
+<!-- ═══════════════ Tab 3: 流水线 ═══════════════ -->
 <div id="tab-pipeline" class="tab-content" style="padding:24px">
   <!-- 参数区 -->
   <div class="glass" style="padding:20px;margin-bottom:20px">
     <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
       <div>
         <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">频道</label>
-        <select id="pipelineChannel" style="min-width:180px"></select>
+        <select id="pipelineChannel" onchange="onPipelineChannelChange()" style="min-width:180px"></select>
       </div>
       <div>
         <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">选题ID</label>
-        <input type="text" id="pipelineTopicId" placeholder="如：001" style="width:120px;font-family:monospace">
+        <input type="text" id="pipelineTopicId" placeholder="如：001" style="width:120px;font-family:monospace" onchange="onTopicIdChange()">
       </div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:16px">
         <input type="checkbox" id="pipelineSchedule">
         <label for="pipelineSchedule" style="font-size:13px">定时发布（schedule）</label>
       </div>
       <div style="flex:1"></div>
+      <!-- 运行锁状态 -->
       <div style="display:flex;align-items:center;gap:8px">
         <div class="status-dot" id="statusDot"></div>
         <span style="font-size:13px;color:var(--text-dim)" id="statusText">就绪</span>
       </div>
     </div>
+    <!-- 进度条 -->
+    <div id="pipelineProgressWrap" style="display:none;margin-top:14px">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim);margin-bottom:4px">
+        <span>整体进度</span>
+        <span id="progressPercent">0%</span>
+      </div>
+      <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden">
+        <div id="progressBar" style="height:100%;background:linear-gradient(90deg,var(--primary),var(--green));border-radius:3px;width:0%;transition:width .5s ease"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- 步骤卡片（7步） -->
-  <div class="steps-grid">
-    <div class="step-card glass" data-step="1">
-      <div style="font-size:32px;margin-bottom:6px">🎯</div>
+  <!-- 步骤卡片（7步）— 带依赖关系可视化 -->
+  <div class="steps-grid" id="stepsGrid">
+    <!-- Step 1: 选题 -->
+    <div class="step-card glass step-card-ready" data-step="1" data-step-id="topics">
+      <div class="step-card-header">
+        <div style="font-size:32px">💡</div>
+        <div class="step-badge" id="badge-topics">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">选题</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_topics.py</div>
-      <button class="btn btn-secondary" onclick="runStep('topics')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-topics"></div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('topics')" data-step="topics" style="font-size:12px;padding:4px 12px">执行</button>
     </div>
-    <div class="step-card glass" data-step="2">
-      <div style="font-size:32px;margin-bottom:6px">📝</div>
+
+    <!-- Step 2: 脚本 -->
+    <div class="step-card glass step-card-locked" data-step="2" data-step-id="script">
+      <div class="step-card-header">
+        <div style="font-size:32px">📝</div>
+        <div class="step-badge badge-pending" id="badge-script">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">脚本</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_script.py</div>
-      <button class="btn btn-secondary" onclick="runStep('script')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-script">⬆️ 需完成「选题」</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('script')" data-step="script" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
-    <div class="step-card glass" data-step="3">
-      <div style="font-size:32px;margin-bottom:6px">🔊</div>
-      <div style="font-weight:600;margin-bottom:4px">音频</div>
-      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">synthesize_audio.py</div>
-      <button class="btn btn-secondary" onclick="runStep('audio')" style="font-size:12px;padding:4px 12px">执行</button>
-    </div>
-    <div class="step-card glass" data-step="4">
-      <div style="font-size:32px;margin-bottom:6px">🖼️</div>
+
+    <!-- Step 3: 分镜图 -->
+    <div class="step-card glass step-card-locked" data-step="3" data-step-id="images">
+      <div class="step-card-header">
+        <div style="font-size:32px">🖼️</div>
+        <div class="step-badge badge-pending" id="badge-images">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">分镜图</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_images.py</div>
-      <button class="btn btn-secondary" onclick="runStep('images')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-images">⬆️ 需完成「脚本」</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('images')" data-step="images" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
-    <div class="step-card glass" data-step="5">
-      <div style="font-size:32px;margin-bottom:6px">🎬</div>
+
+    <!-- Step 4: 音频 -->
+    <div class="step-card glass step-card-locked" data-step="4" data-step-id="audio">
+      <div class="step-card-header">
+        <div style="font-size:32px">🎙️</div>
+        <div class="step-badge badge-pending" id="badge-audio">待执行</div>
+      </div>
+      <div style="font-weight:600;margin-bottom:4px">音频</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">synthesize_audio.py</div>
+      <div class="step-dep-info" id="dep-audio">⬆️ 需完成「脚本」</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('audio')" data-step="audio" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
+    </div>
+
+    <!-- Step 5: 视频 -->
+    <div class="step-card glass step-card-locked" data-step="5" data-step-id="video">
+      <div class="step-card-header">
+        <div style="font-size:32px">🎬</div>
+        <div class="step-badge badge-pending" id="badge-video">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">视频</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">compose_video.py</div>
-      <button class="btn btn-secondary" onclick="runStep('video')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-video">⬆️ 需完成「分镜图」+「音频」</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('video')" data-step="video" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
-    <div class="step-card glass" data-step="6">
-      <div style="font-size:32px;margin-bottom:6px">📤</div>
+
+    <!-- Step 6: 上传 -->
+    <div class="step-card glass step-card-locked" data-step="6" data-step-id="upload">
+      <div class="step-card-header">
+        <div style="font-size:32px">⬆️</div>
+        <div class="step-badge badge-pending" id="badge-upload">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">上传</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">upload.py</div>
-      <button class="btn btn-secondary" onclick="runStep('upload')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-upload">⬆️ 需完成「视频」</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('upload')" data-step="upload" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
-    <div class="step-card glass" data-step="7">
-      <div style="font-size:32px;margin-bottom:6px">📊</div>
+
+    <!-- Step 7: 分析 -->
+    <div class="step-card glass step-card-ready" data-step="7" data-step-id="analytics">
+      <div class="step-card-header">
+        <div style="font-size:32px">📊</div>
+        <div class="step-badge" id="badge-analytics">待执行</div>
+      </div>
       <div style="font-weight:600;margin-bottom:4px">分析</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">analytics.py</div>
-      <button class="btn btn-secondary" onclick="runStep('analytics')" style="font-size:12px;padding:4px 12px">执行</button>
+      <div class="step-dep-info" id="dep-analytics">独立步骤，可随时执行</div>
+      <button class="btn btn-secondary btn-step" onclick="runStep('analytics')" data-step="analytics" style="font-size:12px;padding:4px 12px">执行</button>
     </div>
   </div>
 
@@ -77,6 +129,7 @@
           🚀 执行全流程（选题→分析）
         </span>
       </button>
+      <button class="btn btn-secondary" onclick="refreshPipelineStatus()">🔁 刷新状态</button>
       <button class="btn btn-secondary" onclick="clearLog()">🗑️ 清空日志</button>
       <div style="flex:1"></div>
       <div style="font-size:13px;color:var(--text-dim)">
@@ -94,22 +147,20 @@
     <pre id="pipelineLog" style="margin:0;padding:20px;max-height:400px;overflow:auto;font-family:'Consolas','Monaco',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:var(--text);background:transparent">等待操作...</pre>
   </div>
 
-  <!-- ══════════ 分镜预览区 ══════════ -->
+  <!-- ═════════ 分镜预览区 ═════════ -->
   <div class="glass" style="padding:0;overflow:hidden">
     <div style="padding:16px 20px;border-bottom:1px solid rgba(45,45,74,0.3);display:flex;align-items:center;gap:12px">
-      <div style="font-size:20px">🎞️</div>
+      <div style="font-size:20px">🎖️</div>
       <div style="font-weight:700;font-size:15px;flex:1">分镜预览</div>
       <div style="font-size:12px;color:var(--text-dim)" id="storyboardMeta">尚未加载</div>
       <button class="btn btn-secondary" onclick="loadStoryboard()" style="font-size:12px;padding:4px 14px">
         🔍 加载预览
       </button>
     </div>
-
     <!-- 加载中/空状态 -->
     <div id="storyboardEmpty" style="padding:40px;text-align:center;color:var(--text-dim);font-size:14px">
       请输入选题 ID 并点击「加载预览」查看分镜
     </div>
-
     <!-- 分镜卡片网格 -->
     <div id="storyboardGrid" style="display:none;padding:20px">
       <div id="storyboardCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px"></div>
@@ -117,133 +168,67 @@
   </div>
 </div>
 
-<!-- ══════════ 分镜预览卡片样式 ══════════ -->
+<!-- ═════════ 步骤卡片增强样式 ════════ -->
 <style>
-.shot-card {
-  background: rgba(26,26,46,0.9);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  transition: border-color .2s, box-shadow .2s;
-}
-.shot-card:hover {
-  border-color: rgba(99,102,241,0.5);
-  box-shadow: 0 4px 20px rgba(99,102,241,0.12);
-}
-.shot-img-wrap {
+.step-card {
   position: relative;
-  width: 100%;
-  padding-top: 56.25%; /* 16:9 */
-  background: #0a0a14;
-  overflow: hidden;
+  transition: border-color .2s, box-shadow .2s, transform .15s;
 }
-.shot-img-wrap img {
-  position: absolute;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
-  object-fit: cover;
-}
-.shot-img-placeholder {
-  position: absolute;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
+.step-card-header {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-dim);
-  font-size: 13px;
-}
-.shot-img-placeholder .icon { font-size: 32px; }
-.shot-regen-btn {
-  position: absolute;
-  bottom: 8px; right: 8px;
-  background: rgba(0,0,0,0.7);
-  border: 1px solid rgba(255,255,255,0.2);
-  color: #fff;
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background .15s;
-  display: none;
-}
-.shot-card:hover .shot-regen-btn { display: block; }
-.shot-regen-btn:hover { background: rgba(99,102,241,0.7); }
-.shot-body {
-  padding: 12px 14px;
-}
-.shot-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--primary-light);
-  text-transform: uppercase;
-  letter-spacing: .05em;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
   margin-bottom: 6px;
 }
-.shot-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px; height: 20px;
-  background: var(--primary);
-  color: #fff;
-  font-size: 11px;
+.step-badge {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 10px;
   font-weight: 700;
-  border-radius: 4px;
-  margin-right: 6px;
+  text-transform: uppercase;
+  letter-spacing: .03em;
 }
-.shot-narration {
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text);
-  margin-bottom: 8px;
-  max-height: 80px;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
+.badge-pending { background: rgba(245,158,11,.15); color: #F59E0B; }
+.badge-done    { background: rgba(34,197,94,.15); color: #22C55E; }
+.badge-failed  { background: rgba(239,68,68,.15); color: #EF4444; }
+.badge-running { background: rgba(99,102,241,.2); color: #818CF8; animation: pulse 1.5s infinite; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .5; }
 }
-.shot-visual {
+
+.step-card-ready   { border-color: rgba(99,102,241,.3); }
+.step-card-done    { border-color: rgba(34,197,94,.4); background: linear-gradient(135deg, rgba(34,197,94,.05), transparent); }
+.step-card-running { border-color: rgba(99,102,241,.6); box-shadow: 0 0 20px rgba(99,102,241,.15); }
+.step-card-locked  { opacity: .55; border-color: rgba(100,100,130,.2); }
+.step-card-failed  { border-color: rgba(239,68,68,.4); }
+
+.step-dep-info {
   font-size: 11px;
   color: var(--text-dim);
-  line-height: 1.4;
-  font-style: italic;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-  margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-bottom: 10px;
+  padding: 3px 8px;
+  background: rgba(255,255,255,.03);
+  border-radius: 4px;
+  display: none;
 }
-.shot-footer {
+.step-card-locked .step-dep-info { display: block; }
+
+/* 锁定提示覆盖层 */
+.lock-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10,10,20,.75);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--border);
-  background: rgba(0,0,0,0.2);
+  justify-content: center;
+  z-index: 10;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--yellow);
+  gap: 8px;
+  backdrop-filter: blur(2px);
 }
-.shot-badge {
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-.shot-badge.ok   { background: rgba(34,197,94,0.15); color: var(--green); }
-.shot-badge.miss { background: rgba(239,68,68,0.12); color: var(--red); }
-.shot-audio-btn {
-  margin-left: auto;
-  font-size: 11px;
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  padding: 2px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: border-color .15s, color .15s;
-}
-.shot-audio-btn:hover { border-color: var(--primary); color: var(--primary-light); }
-.shot-audio-btn.playing { border-color: var(--green); color: var(--green); }
 </style>
