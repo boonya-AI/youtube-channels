@@ -1,0 +1,16 @@
+{
+  "topic_id": "000",
+  "channel": "science-life",
+  "steps": {
+    "topics": {
+      "status": "done",
+      "at": "2026-05-14T09:36:44.823656"
+    },
+    "script": {
+      "status": "failed",
+      "at": "2026-05-14T09:36:44.851370",
+      "error": "执行失败（ValueError）：选题 ID 000 不存在"
+    }
+  },
+  "lock": null
+}

@@ -1,0 +1,12 @@
+{
+  "topic_id": "003",
+  "channel": "science-life",
+  "steps": {
+    "topics": {
+      "status": "failed",
+      "at": "2026-05-14T09:13:19.713540",
+      "error": "API Key 未配置：'\\n    \"topic\"'，请检查 .env 文件"
+    }
+  },
+  "lock": null
+}

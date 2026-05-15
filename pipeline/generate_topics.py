@@ -58,11 +58,13 @@ def generate_topics(channel: str, count: int) -> list[dict]:
         f"内容偏好：{', '.join(prefs)}"
     )
 
-    # 填充 prompt 模板
-    prompt = template.format(
-        channel_description=channel_description,
-        existing_topics="\n".join(f"- {t}" for t in existing[-20:]) if existing else "（暂无）",
-        count=count,
+    # 填充 prompt 模板（用手动替换，避免 JSON 里的花括号被 .format() 误解析）
+    existing_str = "\n".join(f"- {t}" for t in existing[-20:]) if existing else "（暂无）"
+    prompt = (
+        template
+        .replace("{channel_description}", channel_description)
+        .replace("{existing_topics}", existing_str)
+        .replace("{count}", str(count))
     )
 
     # 使用 LLM Provider 抽象层（支持多模型）

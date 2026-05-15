@@ -11,10 +11,10 @@
       <option value="published">✅ published</option>
       <option value="archived">📦 archived</option>
     </select>
-    <button class="btn btn-secondary" onclick="loadTopics()">📋 加载选题</button>
+    <button class="btn btn-secondary" onclick="loadTopics()">🔄 刷新</button>
     <div style="flex:1"></div>
-    <input type="number" id="topicCount" value="30" min="1" max="100" style="width:80px">
-    <button id="btnGenTopics" class="btn btn-primary" onclick="generateTopics()">🚀 生成选题</button>
+    <input type="number" id="topicCount" value="30" min="1" max="100" style="width:80px" title="生成数量">
+    <button id="btnGenTopics" class="btn btn-primary" onclick="generateTopics()">🚀 AI 生成选题</button>
   </div>
   <!-- 生成日志 -->
   <div id="topicLog" class="log-box" style="max-height:200px;margin-bottom:16px;display:none"></div>
@@ -22,7 +22,7 @@
   <div class="glass" style="padding:0;overflow:hidden;margin-bottom:20px">
     <table>
       <thead><tr><th>ID</th><th>选题</th><th>分类</th><th>潜力</th><th>状态</th><th>创建日期</th></tr></thead>
-      <tbody id="topicsBody"><tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">请选择频道并加载选题</td></tr></tbody>
+      <tbody id="topicsBody"><tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">⏳ 加载中...</td></tr></tbody>
     </table>
   </div>
   <!-- 选题详情 + 状态变更 -->
@@ -32,8 +32,9 @@
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <input type="text" id="detailTopicId" placeholder="选题 ID，如 001" style="flex:1">
         <button class="btn btn-secondary" onclick="showTopicDetail()">查看</button>
+        <button class="btn btn-primary" style="font-size:12px" onclick="goToPipelineFromTopic()">▶ 去生产</button>
       </div>
-      <div id="topicDetail" style="color:var(--text-dim);font-size:14px"></div>
+      <div id="topicDetail" style="color:var(--text-dim);font-size:14px">点击列表行或输入 ID 查看详情</div>
     </div>
     <div class="glass" style="padding:20px">
       <h3 style="font-size:16px;font-weight:700;margin-bottom:12px">🔄 状态变更</h3>

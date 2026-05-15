@@ -94,17 +94,22 @@ async function switchTab(name, btn){
       const html = await response.text();
       container.innerHTML = html;
       currentTab = name;
-      // 加载完成后执行该tab特有的初始化
-      if(name==='dashboard') loadDashboard();
-      if(name==='topics') loadTopics();
-      if(name==='pipeline') initPipeline();
-      if(name==='settings') loadSettings();
-      if(name==='subtitle') initSubtitleTab();
-      if(name==='transcribe') initTranscribeTab();
-      if(name==='tts') initTtsTab();
-      if(name==='image') initImageTab();
+      // 加载完成后执行该tab特有的初始化（await 保证顺序）
+      try {
+        if(name==='dashboard') await loadDashboard();
+        else if(name==='topics') await loadTopics();
+        else if(name==='pipeline') initPipeline();
+        else if(name==='settings') await loadSettings();
+        else if(name==='subtitle') initSubtitleTab();
+        else if(name==='transcribe') initTranscribeTab();
+        else if(name==='tts') initTtsTab();
+        else if(name==='image') initImageTab();
+      } catch(initErr) {
+        console.error('Tab 初始化失败 ['+name+']:', initErr);
+        toast('页面加载失败：'+initErr.message, 'error');
+      }
     } catch (err) {
-      container.innerHTML = '<div style="color:var(--red)">加载tab失败: ' + err.message + '</div>';
+      container.innerHTML = '<div style="padding:40px;text-align:center;color:var(--red)">⚠️ 加载失败: ' + err.message + '</div>';
     }
   } else {
     container.innerHTML = '<div style="color:var(--red)">未知tab: ' + name + '</div>';
@@ -112,43 +117,66 @@ async function switchTab(name, btn){
 }
 
 /* ════════════════ 频道管理 ════════════════ */
+let _allChannels = [];  // 保存频道列表供复用
+
 async function loadChannels(){
-  const channels = await api('/channels');
-  const gch = $('globalChannel');
-  if(gch){
-    gch.innerHTML = '<option value="">选择频道...</option>';
-    channels.forEach(ch=>{
-      gch.innerHTML += `<option value="${ch.name}">${ch.display_name} (${ch.name})</option>`;
-    });
-    if(channels.length){
-      currentChannel = channels[0].name;
-      gch.value = currentChannel;
-      updateGuide(2);
-    }
+  try {
+    _allChannels = await api('/channels');
+  } catch(e) {
+    console.error('加载频道失败:', e);
+    _allChannels = [];
   }
-  // 如果当前是pipeline tab，同步频道选择器
-  const pch = $('pipelineChannel');
-  if(pch){
-    pch.innerHTML = '';
-    channels.forEach(ch=>{
-      pch.innerHTML += `<option value="${ch.name}">${ch.display_name}</option>`;
-    });
-    if(currentChannel) pch.value = currentChannel;
+  _fillChannelSelect($('globalChannel'), _allChannels, true);
+  if(_allChannels.length){
+    currentChannel = _allChannels[0].name;
+    const gch = $('globalChannel');
+    if(gch) gch.value = currentChannel;
+    updateGuide(2);
   }
 }
+
+function _fillChannelSelect(el, channels, withPlaceholder){
+  if(!el) return;
+  el.innerHTML = withPlaceholder ? '<option value="">选择频道...</option>' : '';
+  channels.forEach(ch=>{
+    el.innerHTML += `<option value="${ch.name}">${ch.display_name}</option>`;
+  });
+}
+
 function onChannelChange(){
-  currentChannel = $('globalChannel').value;
-  // 同步pipeline频道选择器（如果存在）
+  const gch = $('globalChannel');
+  currentChannel = gch ? gch.value : '';
+  // 同步所有可能存在的频道选择器
   const pch = $('pipelineChannel');
   if(pch) pch.value = currentChannel;
   if(currentChannel) updateGuide(2);
   else updateGuide(1);
-  loadDashboard();
+  // 根据当前 Tab 刷新对应内容
+  _refreshCurrentTab();
 }
-function initPipeline(){
-  // 同步频道选择器
+
+function _refreshCurrentTab(){
+  switch(currentTab){
+    case 'dashboard': loadDashboard(); break;
+    case 'topics':    loadTopics(); break;
+    case 'pipeline':  syncPipelineChannel(); refreshPipelineStatus(); break;
+    case 'settings':  loadSettings(); break;
+  }
+}
+
+function syncPipelineChannel(){
+  // 同步流水线频道选择器
   const pch = $('pipelineChannel');
-  if(pch && currentChannel) pch.value = currentChannel;
+  if(!pch) return;
+  if(pch.options.length === 0){
+    _fillChannelSelect(pch, _allChannels, false);
+  }
+  if(currentChannel) pch.value = currentChannel;
+}
+
+function initPipeline(){
+  // 填充并同步频道选择器
+  syncPipelineChannel();
   // 自动加载状态
   if(currentChannel){
     refreshPipelineStatus();
@@ -176,6 +204,9 @@ async function refreshPipelineStatus(){
 
 function onPipelineChannelChange(){
   currentChannel = $('pipelineChannel').value;
+  // 同步顶部导航频道选择器
+  const gch = $('globalChannel');
+  if(gch) gch.value = currentChannel;
   refreshPipelineStatus();
 }
 
@@ -295,7 +326,22 @@ function _showLockOverlay(show, lockInfo){
 
 /* ════════════════ Dashboard ════════════════ */
 async function loadDashboard(){
-  if(!currentChannel) return;
+  const statsCards = $('statsCards');
+  const channelConfig = $('channelConfig');
+  const topPending = $('topPending');
+  
+  if(!statsCards) return; // dashboard 组件未加载
+  
+  if(!currentChannel){
+    if(channelConfig) channelConfig.innerHTML = '<div style="color:var(--text-dim);font-size:14px">请先在右上角选择频道</div>';
+    if(topPending) topPending.innerHTML = '<div style="color:var(--text-dim);font-size:14px">请先在右上角选择频道</div>';
+    if(statsCards) statsCards.innerHTML = '';
+    return;
+  }
+  
+  // 加载中状态
+  if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:14px;padding:20px;text-align:center">⏳ 加载中...</div>';
+  
   try{
     const [stats, config] = await Promise.all([
       api('/channels/'+currentChannel+'/stats'),
@@ -307,41 +353,63 @@ async function loadDashboard(){
     let cardsHtml = '';
     for(const [s,e] of Object.entries(statusEmojis)){
       const c = stats.status_counts[s]||0;
-      cardsHtml += `<div class="glass glass-glow" style="padding:16px;text-align:center">
+      cardsHtml += `<div class="glass glass-glow" style="padding:16px;text-align:center;cursor:pointer" onclick="switchTab('topics')">
         <div style="font-size:28px">${e}</div>
         <div style="font-size:28px;font-weight:700;color:${statusColors[s]};margin:4px 0">${c}</div>
         <div style="font-size:12px;color:var(--text-dim)">${s}</div>
       </div>`;
     }
-    $('statsCards').innerHTML = cardsHtml;
+    if(statsCards) statsCards.innerHTML = cardsHtml;
 
     // 频道配置
     const ch = config.channel||{};
     const ai = config.ai||{};
     const tts = config.tts||{};
-    $('channelConfig').innerHTML = `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    if(channelConfig) channelConfig.innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:14px">
         <div><span style="color:var(--text-dim)">频道名：</span>${ch.name||'-'}</div>
         <div><span style="color:var(--text-dim)">赛道：</span>${ch.niche||'-'}</div>
         <div><span style="color:var(--text-dim)">语言：</span>${ch.language||'-'}</div>
         <div><span style="color:var(--text-dim)">发布频率：</span>${(config.content||{}).upload_frequency||'-'}</div>
         <div><span style="color:var(--text-dim)">AI 模型：</span>${ai.model||'-'}</div>
         <div><span style="color:var(--text-dim)">TTS：</span>${tts.provider||'-'} / ${tts.voice_id||'-'}</div>
+      </div>
+      <div style="margin-top:12px">
+        <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="switchTab('settings')">⚙️ 修改配置</button>
       </div>`;
 
     // 热门选题
-    if(stats.top_pending.length){
-      $('topPending').innerHTML = '<table><thead><tr><th>ID</th><th>选题</th><th>潜力</th></tr></thead><tbody>'+
-        stats.top_pending.map(t=>`<tr class="clickable" onclick="jumpToTopicDetail('${t.id}')">
-          <td style="color:var(--primary-light)">${t.id}</td><td>${t.topic||''}</td>
-          <td><span style="color:${t.estimated_virality>=8?'var(--green)':t.estimated_virality>=6?'var(--yellow)':'var(--red)'};font-weight:700">${t.estimated_virality||0}</span></td>
-        </tr>`).join('')+'</tbody></table>';
-    } else {
-      $('topPending').innerHTML = '<div style="color:var(--text-dim);padding:20px;text-align:center">暂无 pending 选题，去生成一些吧！</div>';
+    if(topPending){
+      if(stats.top_pending && stats.top_pending.length){
+        topPending.innerHTML = '<table><thead><tr><th>ID</th><th>选题</th><th>潜力</th><th>操作</th></tr></thead><tbody>'+
+          stats.top_pending.map(t=>`<tr>
+            <td style="color:var(--primary-light);font-weight:600">${t.id}</td>
+            <td style="max-width:200px;word-break:break-all">${t.topic||''}</td>
+            <td><span style="color:${t.estimated_virality>=8?'var(--green)':t.estimated_virality>=6?'var(--yellow)':'var(--red)'};font-weight:700">${t.estimated_virality||0}</span></td>
+            <td><button class="btn btn-secondary" style="font-size:11px;padding:2px 8px" onclick="goToPipeline('${t.id}')">▶ 生产</button></td>
+          </tr>`).join('')+'</tbody></table>';
+      } else {
+        topPending.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-dim)">
+          <div style="font-size:32px;margin-bottom:8px">📭</div>
+          <div>暂无 pending 选题</div>
+          <button class="btn btn-primary" style="margin-top:12px;font-size:13px" onclick="switchTab('topics')">去生成选题</button>
+        </div>`;
+      }
     }
+    updateGuide(currentChannel ? 2 : 1);
   } catch(e){
+    console.error('loadDashboard error:', e);
     toast('加载总览失败：'+e.message, 'error');
+    if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--red);padding:20px;text-align:center">❌ '+e.message+'</div>';
   }
+}
+
+// 从总览跳转到流水线并自动填入选题ID
+async function goToPipeline(topicId){
+  await switchTab('pipeline');
+  const el = $('pipelineTopicId');
+  if(el){ el.value = topicId; onTopicIdChange(); }
+  updateGuide(3);
 }
 
 /* ════════════════ 选题管理 ════════════════ */
@@ -352,18 +420,32 @@ async function jumpToTopicDetail(topicId){
   if(el){ el.value = topicId; showTopicDetail(); }
 }
 async function loadTopics(){
-  if(!currentChannel){ toast('请先选择频道','warning'); return; }
-  const status = $('statusFilter').value;
+  const tbody = $('topicsBody');
+  if(!tbody) return; // 组件未加载
+  
+  if(!currentChannel){
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">请先在右上角选择频道</td></tr>';
+    return;
+  }
+  
+  const statusFilter = $('statusFilter');
+  const status = statusFilter ? statusFilter.value : 'all';
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px">⏳ 加载中...</td></tr>';
+  
   try{
     const topics = await api('/channels/'+currentChannel+'/topics?status='+status);
     if(!topics.length){
-      $('topicsBody').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">暂无选题</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">
+        <div style="font-size:32px;margin-bottom:8px">📭</div>
+        <div>暂无选题${status !== 'all' ? '（当前筛选：'+status+'）' : ''}</div>
+        <button class="btn btn-primary" style="margin-top:12px;font-size:13px" onclick="generateTopics()">🚀 立即生成选题</button>
+      </td></tr>`;
       return;
     }
-    $('topicsBody').innerHTML = topics.map(t=>{
+    tbody.innerHTML = topics.map(t=>{
       const v = t.estimated_virality||0;
       const vColor = v>=8?'var(--green)':v>=6?'var(--yellow)':'var(--red)';
-      return `<tr class="clickable" onclick="$('detailTopicId').value='${t.id}';showTopicDetail()">
+      return `<tr class="clickable" onclick="$('detailTopicId').value='${t.id}';$('changeTopicId').value='${t.id}';showTopicDetail()">
         <td style="color:var(--primary-light);font-weight:600">${t.id}</td>
         <td>${t.topic||''}</td>
         <td style="color:var(--text-dim)">${t.category||''}</td>
@@ -373,7 +455,16 @@ async function loadTopics(){
       </tr>`;
     }).join('');
     if(guideStep < 3) updateGuide(3);
-  } catch(e){ toast('加载选题失败：'+e.message,'error'); }
+  } catch(e){ 
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--red);padding:20px">❌ '+e.message+'</td></tr>';
+    toast('加载选题失败：'+e.message,'error'); 
+  }
+}
+
+async function goToPipelineFromTopic(){
+  const tid = $('detailTopicId') ? $('detailTopicId').value.trim() : '';
+  if(!tid){ toast('请先选中一个选题','warning'); return; }
+  await goToPipeline(tid);
 }
 
 async function generateTopics(){
@@ -2062,24 +2153,44 @@ function playShotAudio(url, idx){
 }
 
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
   // Loading overlay
-  document.body.insertAdjacentHTML('beforeend', '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px"><div class="spinner" style="width:40px;height:40px;border-width:3px"></div><div style="color:var(--text-dim);font-size:14px">正在连接服务器...</div></div>');
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="appLoader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px">' +
+    '<div class="spinner" style="width:40px;height:40px;border-width:3px"></div>' +
+    '<div style="color:var(--text-dim);font-size:14px" id="loaderText">正在初始化...</div>' +
+    '</div>'
+  );
+  const setLoaderText = (t) => { const el = $('loaderText'); if(el) el.textContent = t; };
 
-  // 先加载导航和Tab按钮，再加载频道数据，最后加载默认tab内容
-  loadComponent('nav-container', '/components/nav.html')
-    .then(() => loadComponent('tabnav-container', '/components/tabnav.html'))
-    .then(() => loadChannels())
-    .then(() => switchTab('dashboard'))
-    .then(() => {
-      const loader = document.getElementById('appLoader');
-      if (loader) loader.remove();
-    })
-    .catch(err => {
-      const loader = document.getElementById('appLoader');
-      if (loader) {
-        loader.innerHTML = '<div style="text-align:center"><div style="font-size:48px;margin-bottom:16px">⚠️</div><div style="color:var(--red);font-size:16px;font-weight:600;margin-bottom:8px">无法连接服务器</div><div style="color:var(--text-dim);font-size:13px;max-width:360px">请确认后端已启动：<br><code style="background:var(--card);padding:2px 8px;border-radius:4px">uvicorn web.api:app --reload --port 7860</code></div><button class="btn btn-primary" style="margin-top:16px" onclick="location.reload()">重试</button></div>';
-      }
-      console.error('Init failed:', err);
-    });
+  try {
+    setLoaderText('加载界面组件...');
+    await loadComponent('nav-container', '/components/nav.html');
+    await loadComponent('tabnav-container', '/components/tabnav.html');
+
+    setLoaderText('读取频道数据...');
+    await loadChannels();
+
+    setLoaderText('加载总览页面...');
+    await switchTab('dashboard');
+
+    // 移除 loading
+    const loader = $('appLoader');
+    if (loader) loader.remove();
+
+  } catch(err) {
+    const loader = $('appLoader');
+    if (loader) {
+      loader.innerHTML =
+        '<div style="text-align:center">' +
+        '<div style="font-size:48px;margin-bottom:16px">⚠️</div>' +
+        '<div style="color:var(--red);font-size:16px;font-weight:600;margin-bottom:8px">初始化失败</div>' +
+        '<div style="color:var(--text-dim);font-size:13px;max-width:360px;margin-bottom:16px">' + (err.message||'未知错误') + '</div>' +
+        '<div style="color:var(--text-dim);font-size:12px;margin-bottom:16px">请确认后端已启动：<br>' +
+        '<code style="background:var(--card);padding:2px 8px;border-radius:4px">python -m uvicorn web.api:app --port 7860</code></div>' +
+        '<button class="btn btn-primary" onclick="location.reload()">🔄 重试</button>' +
+        '</div>';
+    }
+    console.error('App init failed:', err);
+  }
 });
