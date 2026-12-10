@@ -157,7 +157,8 @@ def get_youtube_service(channel: str, config: dict):
         sys.exit(1)
 
     SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
-              "https://www.googleapis.com/auth/youtube.readonly"]
+              "https://www.googleapis.com/auth/youtube.readonly",
+              "https://www.googleapis.com/auth/yt-analytics.readonly"]
 
     channel_dir = ROOT / "channels" / channel
     credentials_file = channel_dir / config.get("channel", {}).get("credentials_file", "credentials.json")
@@ -329,9 +330,19 @@ def update_topic_after_upload(channel: str, topic_id: str, video_id: str) -> Non
 
 # ──────────────────────────── 主流程 ────────────────────────────
 
-def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False, no_update_status: bool = False) -> str:
-    """核心函数：上传视频，返回 video_id"""
+def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False, no_update_status: bool = False, force: bool = False) -> str:
+    """核心函数：上传视频，返回 video_id。已上传时会幂等跳过，避免重复上传。"""
     topic = load_topic(channel, topic_id)
+
+    # ── 幂等检查：已上传则直接复用，防止失败重跑造成重复视频 ──
+    existing_video_id = (topic.get("video_id") or "").strip()
+    if existing_video_id and not force:
+        url = f"https://youtu.be/{existing_video_id}"
+        console.print(f"\n[yellow]⏭  该选题已上传过，跳过以避免重复视频[/yellow]")
+        console.print(f"[dim]   video_id: {existing_video_id}  {url}[/dim]")
+        console.print(f"[dim]   如需强制重新上传，加 --force[/dim]")
+        return existing_video_id
+
     video_path = get_video_path(channel, topic_id)
     thumbnail_path = get_thumbnail_path(channel, topic_id)
     script_file = find_script_file(channel, topic_id)
@@ -366,10 +377,11 @@ def main():
     parser.add_argument("--topic-id", "-t", required=True, help="选题 ID")
     parser.add_argument("--schedule", action="store_true", help="根据 config 设置排期发布时间")
     parser.add_argument("--no-update-status", action="store_true", help="上传后不更新选题状态")
+    parser.add_argument("--force", action="store_true", help="即使已上传也强制重新上传（会产生重复视频）")
     args = parser.parse_args()
 
     config = load_config(args.channel)
-    run_upload(args.channel, args.topic_id.zfill(3), config, args.schedule, args.no_update_status)
+    run_upload(args.channel, args.topic_id.zfill(3), config, args.schedule, args.no_update_status, args.force)
 
 
 if __name__ == "__main__":

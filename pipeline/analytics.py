@@ -56,6 +56,7 @@ def get_youtube_service(channel: str, config: dict):
         sys.exit(1)
 
     SCOPES = [
+        "https://www.googleapis.com/auth/youtube.upload",
         "https://www.googleapis.com/auth/youtube.readonly",
         "https://www.googleapis.com/auth/yt-analytics.readonly",
     ]

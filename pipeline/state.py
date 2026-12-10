@@ -256,7 +256,11 @@ class PipelineState:
 
         for prereq_id in prereqs:
             prereq_status = data.get("steps", {}).get(prereq_id)
-            if not prereq_status or prereq_status.get("status") != "done":
+            recorded_done = prereq_status is not None and prereq_status.get("status") == "done"
+            # 兜底：CLI 流程不写 state.json，但产物文件可能已存在。
+            # 与 get_status() 保持一致，用实际文件判断，避免 CLI 跑完后 Web 端误判前置未完成。
+            file_done = self._check_output_files(prereq_id)
+            if not recorded_done and not file_done:
                 prereq_def = get_step_def(prereq_id)
                 prereq_name = prereq_def["name"] if prereq_def else prereq_id
                 return False, f"前置步骤「{prereq_name}」尚未完成，请先执行 Step {get_step_order(prereq_id)}"
@@ -418,7 +422,7 @@ class PipelineState:
         elif step_id == "audio":
             # 检查 audio/ 下是否有完整音频或分镜音频
             audio_dir = ch / "audio"
-            if audio_dir.exists:
+            if audio_dir.exists():
                 full_audio = audio_dir / f"{tid}.mp3"
                 shots_dir = audio_dir / f"{tid}_shots"
                 if full_audio.exists():
@@ -462,7 +466,7 @@ class PipelineState:
     def get_progress_percent(self) -> int:
         """返回整体进度百分比（完成的步骤数 / 总步骤数）"""
         done = sum(1 for s in STEP_DEFS if self.is_step_done(s["id"]))
-        return int(done / len(STEP_DEPS) * 100)
+        return int(done / len(STEP_DEFS) * 100)
 
     def summary_text(self) -> str:
         """生成人类可读的状态摘要文本"""
