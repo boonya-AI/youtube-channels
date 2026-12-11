@@ -3,17 +3,17 @@
   <!-- 操作栏 -->
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap">
     <div>
-      <h2 style="font-size:22px;font-weight:700">🎞️ 视频管理</h2>
+      <h2 style="font-size:22px;font-weight:700"> 视频管理</h2>
       <div style="color:var(--text-dim);font-size:13px;margin-top:4px">已生成视频与缩略图统一管理，每个视频都有封面</div>
     </div>
     <div style="flex:1"></div>
     <select id="videoStatusFilter" onchange="renderVideos()" style="min-width:130px">
       <option value="all">全部状态</option>
-      <option value="ready">✅ 已生成</option>
+      <option value="ready"> 已生成</option>
       <option value="pending">⏳ 待生产</option>
-      <option value="published">📺 已发布</option>
+      <option value="published"> 已发布</option>
     </select>
-    <button class="btn btn-secondary" onclick="loadVideos()">🔄 刷新</button>
+    <button class="btn btn-secondary" onclick="loadVideos()"> 刷新</button>
   </div>
 
   <!-- 统计条 -->
@@ -31,7 +31,7 @@
       <div style="color:var(--text-muted);font-size:12px">待生产</div>
     </div>
     <div class="glass" style="padding:16px;text-align:center">
-      <div style="font-size:26px;font-weight:700;color:var(--cyan)" id="vStatViews">0</div>
+      <div style="font-size:26px;font-weight:700;color:var(--text)" id="vStatViews">0</div>
       <div style="color:var(--text-muted);font-size:12px">总播放量</div>
     </div>
   </div>
@@ -45,12 +45,12 @@
   <div id="thumbModal" class="modal" style="display:none">
     <div class="modal-content" style="max-width:900px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <h3 style="font-size:18px;font-weight:700">🖼️ 选择封面 — <span id="thumbModalTitle"></span></h3>
-        <button class="btn btn-secondary" style="font-size:12px" onclick="closeThumbModal()">✕ 关闭</button>
+        <h3 style="font-size:18px;font-weight:700"> 选择封面 — <span id="thumbModalTitle"></span></h3>
+        <button class="btn btn-secondary" style="font-size:12px" onclick="closeThumbModal()">× 关闭</button>
       </div>
       <div id="thumbOptions" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px"></div>
       <div style="margin-top:16px;color:var(--text-muted);font-size:12px">
-        💡 点击图片即可设为该视频的封面。缩略图会显示在视频管理列表和上传时。
+         点击图片即可设为该视频的封面。缩略图会显示在视频管理列表和上传时。
       </div>
     </div>
   </div>

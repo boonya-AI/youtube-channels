@@ -5,15 +5,15 @@
   <div class="glass" style="padding:20px 24px;margin-bottom:16px">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <div>
-        <h2 style="font-size:18px;font-weight:700;margin-bottom:4px">🎨 AI 文生图</h2>
+        <h2 style="font-size:18px;font-weight:700;margin-bottom:4px"> AI 文生图</h2>
         <p style="color:var(--text-dim);font-size:13px">单图生成 · 文章分镜</p>
       </div>
       <div id="imgEngineStatus" style="margin-left:auto;font-size:12px;display:flex;gap:8px;flex-wrap:wrap"></div>
     </div>
     <!-- 模式切换 -->
     <div style="display:flex;gap:8px;margin-top:14px">
-      <button id="imgModeBtn-single" class="img-mode-btn active" onclick="switchImgMode('single')">🖼️ 单图生成</button>
-      <button id="imgModeBtn-storyboard" class="img-mode-btn" onclick="switchImgMode('storyboard')">📖 文章分镜</button>
+      <button id="imgModeBtn-single" class="img-mode-btn active" onclick="switchImgMode('single')"> 单图生成</button>
+      <button id="imgModeBtn-storyboard" class="img-mode-btn" onclick="switchImgMode('storyboard')"> 文章分镜</button>
     </div>
   </div>
 
@@ -27,7 +27,7 @@
       <!-- 描述输入区 -->
       <div class="glass glass-glow" style="padding:24px">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-          <label style="font-weight:600;font-size:14px">📝 图片描述</label>
+          <label style="font-weight:600;font-size:14px"> 图片描述</label>
           <div style="display:flex;gap:8px;align-items:center">
             <span id="imgCharCount" style="font-size:12px;color:var(--text-dim)">0 / 4000 字</span>
             <button class="btn" style="padding:4px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border)"
@@ -42,21 +42,21 @@
         <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
           <span style="font-size:12px;color:var(--text-dim);line-height:28px">示例：</span>
           <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
-                  onclick="imgSetExample('cat')">🐱 小猫</button>
+                  onclick="imgSetExample('cat')"> 小猫</button>
           <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
-                  onclick="imgSetExample('landscape')">🏔️ 风景</button>
+                  onclick="imgSetExample('landscape')"> 风景</button>
           <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
-                  onclick="imgSetExample('food')">🍜 美食</button>
+                  onclick="imgSetExample('food')"> 美食</button>
           <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
-                  onclick="imgSetExample('scifi')">🚀 科幻</button>
+                  onclick="imgSetExample('scifi')"> 科幻</button>
           <button class="btn" style="padding:3px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px"
-                  onclick="imgSetExample('portrait')">👤 人像</button>
+                  onclick="imgSetExample('portrait')"> 人像</button>
         </div>
       </div>
 
       <!-- 风格选择 -->
       <div class="glass" style="padding:24px">
-        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:12px">🎭 图片风格</label>
+        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:12px"> 图片风格</label>
         <div id="imgStyleGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
           <!-- JS 动态填充 -->
         </div>
@@ -68,7 +68,7 @@
 
       <!-- 高级设置 -->
       <div class="glass" style="padding:24px">
-        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px">⚙️ 高级设置</label>
+        <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px"> 高级设置</label>
         <div style="display:flex;flex-direction:column;gap:14px">
           <!-- 模型 -->
           <div>
@@ -112,7 +112,7 @@
       <!-- 生成按钮 -->
       <button id="imgGenBtn" class="btn" onclick="doImageGenerate()"
         style="padding:14px;font-size:15px;font-weight:600;background:var(--accent);color:#fff;border:none;border-radius:12px;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s">
-        🎨 开始生成
+         开始生成
       </button>
     </div>
 
@@ -129,14 +129,14 @@
       <div id="imgResultArea" style="display:none">
         <div class="glass" style="padding:24px">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-            <label style="font-weight:600;font-size:14px">🖼️ 生成结果</label>
+            <label style="font-weight:600;font-size:14px"> 生成结果</label>
             <span id="imgResultMeta" style="font-size:12px;color:var(--text-dim)"></span>
           </div>
           <!-- 图片网格 -->
           <div id="imgGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px"></div>
           <!-- revised prompt -->
           <div id="imgRevisedPrompt" style="margin-top:16px;padding:12px 16px;background:var(--bg);border-radius:10px;font-size:12px;color:var(--text-dim);display:none">
-            <div style="font-weight:600;color:var(--text);margin-bottom:6px">🤖 DALL-E 理解的描述：</div>
+            <div style="font-weight:600;color:var(--text);margin-bottom:6px"> DALL-E 理解的描述：</div>
             <span id="imgRevisedText"></span>
           </div>
         </div>
@@ -144,7 +144,7 @@
 
       <!-- 占位提示 -->
       <div id="imgPlaceholder" class="glass" style="padding:60px;text-align:center">
-        <div style="font-size:48px;margin-bottom:16px">🖼️</div>
+        <div style="font-size:48px;margin-bottom:16px"></div>
         <p style="color:var(--text-dim);font-size:14px;line-height:1.8">
           输入画面描述，选择风格<br>
           点击「开始生成」即可获得 AI 图片
@@ -154,7 +154,7 @@
       <!-- 使用提示 -->
       <div class="glass" style="padding:20px">
         <div style="font-size:13px;color:var(--text-dim);line-height:1.8">
-          <div style="font-weight:600;color:var(--text);margin-bottom:8px">💡 提示</div>
+          <div style="font-weight:600;color:var(--text);margin-bottom:8px"> 提示</div>
           <ul style="margin:0;padding-left:18px">
             <li>描述越具体，生成效果越好（主体 + 场景 + 光线 + 细节）</li>
             <li>风格后缀会自动附加到描述末尾</li>
@@ -178,7 +178,7 @@
         <!-- 文章输入 -->
         <div class="glass glass-glow" style="padding:24px">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-            <label style="font-weight:600;font-size:14px">📄 粘贴文章</label>
+            <label style="font-weight:600;font-size:14px"> 粘贴文章</label>
             <span id="sbCharCount" style="font-size:12px;color:var(--text-dim)">0 字</span>
           </div>
           <textarea id="sbArticle" rows="14"
@@ -189,7 +189,7 @@
 
         <!-- 配置 -->
         <div class="glass" style="padding:24px">
-          <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px">⚙️ 生成配置</label>
+          <label style="font-weight:600;font-size:14px;display:block;margin-bottom:16px"> 生成配置</label>
           <div style="display:flex;flex-direction:column;gap:14px">
 
             <!-- 风格 -->
@@ -234,13 +234,13 @@
         <!-- 生成按钮 -->
         <button id="sbGenBtn" class="btn" onclick="doStoryboard()"
           style="padding:14px;font-size:15px;font-weight:600;background:var(--accent);color:#fff;border:none;border-radius:12px;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s">
-          📖 开始分镜生成
+           开始分镜生成
         </button>
 
         <!-- 使用提示 -->
         <div class="glass" style="padding:20px">
           <div style="font-size:13px;color:var(--text-dim);line-height:1.8">
-            <div style="font-weight:600;color:var(--text);margin-bottom:8px">💡 使用说明</div>
+            <div style="font-weight:600;color:var(--text);margin-bottom:8px"> 使用说明</div>
             <ul style="margin:0;padding-left:18px">
               <li>粘贴文章后 AI 自动分析，提取画面场景</li>
               <li>生成前会预览场景列表，可调整最大张数（合并相似场景）</li>
@@ -272,7 +272,7 @@
             <span id="sbSummaryText" style="font-size:14px;font-weight:600;color:var(--green)"></span>
             <button class="btn" onclick="sbExportHTML()"
               style="padding:6px 14px;font-size:13px;background:var(--primary);color:#fff;border:none;border-radius:8px;cursor:pointer">
-              📥 导出分镜报告
+               导出分镜报告
             </button>
           </div>
         </div>
@@ -282,7 +282,7 @@
 
         <!-- 占位提示 -->
         <div id="sbPlaceholder" class="glass" style="padding:60px;text-align:center">
-          <div style="font-size:48px;margin-bottom:16px">📖</div>
+          <div style="font-size:48px;margin-bottom:16px"></div>
           <p style="color:var(--text-dim);font-size:14px;line-height:1.8">
             粘贴文章，AI 自动提取场景<br>逐一生成对应配图
           </p>
@@ -313,7 +313,7 @@
 .img-mode-btn.active {
   border-color: var(--primary);
   background: rgba(102,126,234,0.12);
-  color: var(--primary-light);
+  color: var(--accent-hover);
   font-weight: 600;
 }
 
@@ -440,7 +440,7 @@
 .sb-text-col .excerpt-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--primary-light);
+  color: var(--accent-hover);
   letter-spacing: .04em;
   text-transform: uppercase;
   margin-bottom: 6px;

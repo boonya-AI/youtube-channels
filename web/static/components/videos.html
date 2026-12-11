@@ -6,8 +6,8 @@
       <div class="module-sub">从选题到发布统一管理。绿色＝本地成片，YouTube 链接＝已上线。</div>
     </div>
     <div class="module-actions">
-      <button class="btn btn-secondary" onclick="loadVideosPage()">🔄 刷新</button>
-      <button class="btn btn-primary" onclick="generateTopics()">🚀 AI 生成选题</button>
+      <button class="btn btn-secondary" onclick="loadVideosPage()"> 刷新</button>
+      <button class="btn btn-primary" onclick="generateTopics()"> AI 生成选题</button>
     </div>
   </div>
 
@@ -16,12 +16,12 @@
     <select id="videoStatusFilter" onchange="loadVideosPage()">
       <option value="all">全部状态</option>
       <option value="pending">⏳ pending</option>
-      <option value="scripting">📝 scripting</option>
-      <option value="producing">🎬 producing</option>
+      <option value="scripting"> scripting</option>
+      <option value="producing"> producing</option>
       <option value="ready">ready 成片就绪</option>
-      <option value="scheduled">📅 scheduled</option>
-      <option value="published">✅ published</option>
-      <option value="archived">📦 archived</option>
+      <option value="scheduled"> scheduled</option>
+      <option value="published"> published</option>
+      <option value="archived"> archived</option>
     </select>
     <div id="videoCountLabel" style="font-size:12px;color:var(--text-dim)"></div>
   </div>
@@ -62,7 +62,7 @@
         <option value="published">published</option>
         <option value="archived">archived</option>
       </select>
-      <button class="btn btn-primary" onclick="changeTopicStatus()" style="width:100%">✅ 更新状态</button>
+      <button class="btn btn-primary" onclick="changeTopicStatus()" style="width:100%"> 更新状态</button>
       <div id="changeResult" style="margin-top:8px;font-size:13px"></div>
     </div>
   </div>

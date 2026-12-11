@@ -39,7 +39,7 @@
     <!-- Step 1: 选题 -->
     <div class="step-card glass step-card-ready" data-step="1" data-step-id="topics">
       <div class="step-card-header">
-        <div style="font-size:32px">💡</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge" id="badge-topics">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">选题</div>
@@ -51,67 +51,67 @@
     <!-- Step 2: 脚本 -->
     <div class="step-card glass step-card-locked" data-step="2" data-step-id="script">
       <div class="step-card-header">
-        <div style="font-size:32px">📝</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge badge-pending" id="badge-script">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">脚本</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_script.py</div>
-      <div class="step-dep-info" id="dep-script">⬆️ 需完成「选题」</div>
+      <div class="step-dep-info" id="dep-script"> 需完成「选题」</div>
       <button class="btn btn-secondary btn-step" onclick="runStep('script')" data-step="script" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
 
     <!-- Step 3: 分镜图 -->
     <div class="step-card glass step-card-locked" data-step="3" data-step-id="images">
       <div class="step-card-header">
-        <div style="font-size:32px">🖼️</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge badge-pending" id="badge-images">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">分镜图</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">generate_images.py</div>
-      <div class="step-dep-info" id="dep-images">⬆️ 需完成「脚本」</div>
+      <div class="step-dep-info" id="dep-images"> 需完成「脚本」</div>
       <button class="btn btn-secondary btn-step" onclick="runStep('images')" data-step="images" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
 
     <!-- Step 4: 音频 -->
     <div class="step-card glass step-card-locked" data-step="4" data-step-id="audio">
       <div class="step-card-header">
-        <div style="font-size:32px">🎙️</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge badge-pending" id="badge-audio">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">音频</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">synthesize_audio.py</div>
-      <div class="step-dep-info" id="dep-audio">⬆️ 需完成「脚本」</div>
+      <div class="step-dep-info" id="dep-audio"> 需完成「脚本」</div>
       <button class="btn btn-secondary btn-step" onclick="runStep('audio')" data-step="audio" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
 
     <!-- Step 5: 视频 -->
     <div class="step-card glass step-card-locked" data-step="5" data-step-id="video">
       <div class="step-card-header">
-        <div style="font-size:32px">🎬</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge badge-pending" id="badge-video">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">视频</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">compose_video.py</div>
-      <div class="step-dep-info" id="dep-video">⬆️ 需完成「分镜图」+「音频」</div>
+      <div class="step-dep-info" id="dep-video"> 需完成「分镜图」+「音频」</div>
       <button class="btn btn-secondary btn-step" onclick="runStep('video')" data-step="video" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
 
     <!-- Step 6: 上传 -->
     <div class="step-card glass step-card-locked" data-step="6" data-step-id="upload">
       <div class="step-card-header">
-        <div style="font-size:32px">⬆️</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge badge-pending" id="badge-upload">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">上传</div>
       <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px">upload.py</div>
-      <div class="step-dep-info" id="dep-upload">⬆️ 需完成「视频」</div>
+      <div class="step-dep-info" id="dep-upload"> 需完成「视频」</div>
       <button class="btn btn-secondary btn-step" onclick="runStep('upload')" data-step="upload" disabled style="font-size:12px;padding:4px 12px;opacity:.4">执行</button>
     </div>
 
     <!-- Step 7: 分析 -->
     <div class="step-card glass step-card-ready" data-step="7" data-step-id="analytics">
       <div class="step-card-header">
-        <div style="font-size:32px">📊</div>
+        <div style="font-size:32px"></div>
         <div class="step-badge" id="badge-analytics">待执行</div>
       </div>
       <div style="font-weight:600;margin-bottom:4px">分析</div>
@@ -126,11 +126,11 @@
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <button id="btnFullPipeline" class="btn btn-primary" onclick="runFullPipeline()">
         <span style="display:inline-flex;align-items:center;gap:6px">
-          🚀 执行全流程（选题→分析）
+           执行全流程（选题→分析）
         </span>
       </button>
-      <button class="btn btn-secondary" onclick="refreshPipelineStatus()">🔁 刷新状态</button>
-      <button class="btn btn-secondary" onclick="clearLog()">🗑️ 清空日志</button>
+      <button class="btn btn-secondary" onclick="refreshPipelineStatus()"> 刷新状态</button>
+      <button class="btn btn-secondary" onclick="clearLog()"> 清空日志</button>
       <div style="flex:1"></div>
       <div style="font-size:13px;color:var(--text-dim)">
         当前步骤：<span id="currentStepName">-</span>
@@ -150,11 +150,11 @@
   <!-- ═════════ 分镜预览区 ═════════ -->
   <div class="glass" style="padding:0;overflow:hidden">
     <div style="padding:16px 20px;border-bottom:1px solid rgba(45,45,74,0.3);display:flex;align-items:center;gap:12px">
-      <div style="font-size:20px">🎖️</div>
+      <div style="font-size:20px"></div>
       <div style="font-weight:700;font-size:15px;flex:1">分镜预览</div>
       <div style="font-size:12px;color:var(--text-dim)" id="storyboardMeta">尚未加载</div>
       <button class="btn btn-secondary" onclick="loadStoryboard()" style="font-size:12px;padding:4px 14px">
-        🔍 加载预览
+         加载预览
       </button>
     </div>
     <!-- 加载中/空状态 -->
@@ -190,18 +190,18 @@
   letter-spacing: .03em;
 }
 .badge-pending { background: rgba(245,158,11,.15); color: #F59E0B; }
-.badge-done    { background: rgba(34,197,94,.15); color: #22C55E; }
+.badge-done    { background: rgba(39,166,68,.15); color: var(--green); }
 .badge-failed  { background: rgba(239,68,68,.15); color: #EF4444; }
-.badge-running { background: rgba(99,102,241,.2); color: #818CF8; animation: pulse 1.5s infinite; }
+.badge-running { background: var(--accent-dim); color: var(--accent-hover); animation: pulse 1.5s infinite; }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: .5; }
 }
 
-.step-card-ready   { border-color: rgba(99,102,241,.3); }
-.step-card-done    { border-color: rgba(34,197,94,.4); background: rgba(63,185,80,.06); }
-.step-card-running { border-color: rgba(99,102,241,.6); border-color:var(--accent); }
+.step-card-ready   { border-color: var(--accent-border); }
+.step-card-done    { border-color: rgba(39,166,68,.4); background: rgba(39,166,68,.06); }
+.step-card-running { border-color: var(--accent); border-color:var(--accent); }
 .step-card-locked  { opacity: .55; border-color: rgba(100,100,130,.2); }
 .step-card-failed  { border-color: rgba(239,68,68,.4); }
 

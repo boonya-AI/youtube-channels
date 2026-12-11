@@ -1,6 +1,6 @@
 <div class="tab-content">
   <div style="margin-top:20px">
-    <h2 style="font-size:22px;font-weight:700;margin-bottom:24px">⚙️ 系统设置</h2>
+    <h2 style="font-size:22px;font-weight:700;margin-bottom:24px"> 系统设置</h2>
 
     <!-- 配置分区导航 -->
     <div class="settings-sections">
@@ -8,7 +8,7 @@
       <!-- ═══ AI 大模型 ═══ -->
       <div class="glass glass-glow settings-section">
         <div class="settings-section-header" onclick="toggleSection('llmSection')">
-          <span class="settings-section-icon">🤖</span>
+          <span class="settings-section-icon"></span>
           <div>
             <div class="settings-section-title">AI 大模型</div>
             <div class="settings-section-desc">选题生成、脚本写作使用的语言模型</div>
@@ -80,7 +80,7 @@
               <div class="form-hint" id="llmModelHint">填入具体的模型名称，切换提供商后建议更新</div>
             </div>
 
-            <button class="btn btn-primary" onclick="saveSettings('llm')">💾 保存大模型配置</button>
+            <button class="btn btn-primary" onclick="saveSettings('llm')"> 保存大模型配置</button>
           </div>
         </div>
       </div>
@@ -88,7 +88,7 @@
       <!-- ═══ TTS 语音 ═══ -->
       <div class="glass glass-glow settings-section">
         <div class="settings-section-header" onclick="toggleSection('ttsSection')">
-          <span class="settings-section-icon">🎙️</span>
+          <span class="settings-section-icon"></span>
           <div>
             <div class="settings-section-title">TTS 语音合成</div>
             <div class="settings-section-desc">配音合成的语音服务提供商</div>
@@ -137,7 +137,7 @@
               <input type="text" id="ttsSpeed" placeholder="1.0" style="width:100px">
             </div>
 
-            <button class="btn btn-primary" onclick="saveSettings('tts')">💾 保存 TTS 配置</button>
+            <button class="btn btn-primary" onclick="saveSettings('tts')"> 保存 TTS 配置</button>
           </div>
         </div>
       </div>
@@ -145,7 +145,7 @@
       <!-- ═══ 素材 API ═══ -->
       <div class="glass glass-glow settings-section">
         <div class="settings-section-header" onclick="toggleSection('footageSection')">
-          <span class="settings-section-icon">🎬</span>
+          <span class="settings-section-icon"></span>
           <div>
             <div class="settings-section-title">视频素材</div>
             <div class="settings-section-desc">免版权视频素材 API</div>
@@ -166,15 +166,15 @@
               <div class="form-hint">从 <a href="https://pixabay.com/api/docs/" target="_blank">pixabay.com/api/docs</a> 免费申请</div>
             </div>
 
-            <div class="form-hint" style="margin-bottom:16px">💡 至少配置一个素材 API，否则视频将使用纯色背景。也支持放入本地素材到 <code>shared/stock_footage/</code></div>
+            <div class="form-hint" style="margin-bottom:16px"> 至少配置一个素材 API，否则视频将使用纯色背景。也支持放入本地素材到 <code>shared/stock_footage/</code></div>
 
-            <button class="btn btn-primary" onclick="saveSettings('footage')">💾 保存素材配置</button>
+            <button class="btn btn-primary" onclick="saveSettings('footage')"> 保存素材配置</button>
           </div>
         </div>
       </div>
 
       <div class="form-hint" style="padding:16px;background:var(--bg);border-radius:8px">
-        💡 YouTube 频道授权已移至「频道矩阵 → 频道详情」，因为授权是频道的属性，每个频道独立持有凭据与 token。
+         YouTube 频道授权已移至「频道矩阵 → 频道详情」，因为授权是频道的属性，每个频道独立持有凭据与 token。
       </div>
 
     </div>
