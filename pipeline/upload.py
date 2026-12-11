@@ -342,12 +342,17 @@ def update_topic_after_upload(channel: str, topic_id: str, video_id: str) -> Non
 
 def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False,
                no_update_status: bool = False, force: bool = False,
-               scheduled_at: str = "", schedule_id: int = 0) -> str:
+               scheduled_at: str = "", schedule_id: int = 0,
+               dry_run: bool = False) -> str:
     """核心函数：上传视频，返回 video_id。已上传时会幂等跳过，避免重复上传。
 
     S3-3：scheduled_at 显式指定发布时间（ISO 8601），优先于 config 计算值；
     schedule_id 为 publish_schedule 记录 id，上传成功后回写 status/video_id。
+    发布闸门：dry_run=True 只预演不调 API；真实上传必须先通过 assert_publish_allowed()。
     """
+    from publish_guard import (assert_publish_allowed, preflight,
+                               record_upload_quota, PublishBlocked)
+
     topic = load_topic(channel, topic_id)
 
     # ── 幂等检查：已上传则直接复用，防止失败重跑造成重复视频 ──
@@ -380,11 +385,36 @@ def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False
     else:
         schedule_time = None
 
+    # ── 发布闸门：真实上传必须显式开启平台总开关 ──
+    assert_publish_allowed(dry_run=dry_run)
+
+    if dry_run:
+        pf = preflight(channel, topic_id, scheduled_at=schedule_time or "",
+                       schedule=bool(schedule_time))
+        console.print("\n[bold cyan]DRY-RUN 预演（不会调用 YouTube API）[/bold cyan]")
+        console.print(f"  选题: {pf['topic'] or topic_id}  |  状态: {pf['topic_status']}")
+        console.print(f"  隐私: {pf['would_privacy']}")
+        console.print(f"  配额消耗: {pf['would_cost_units']} units（今日剩余 {pf['quota']['remaining']}）")
+        console.print(f"  目标频道由: {pf['target']['decided_by']}")
+        for c in pf["checks"]:
+            mark = "[green]✓[/green]" if c["ok"] else "[red]✗[/red]"
+            console.print(f"  {mark} {c['name']}")
+        for w in pf["warnings"]:
+            console.print(f"  [yellow]! {w}[/yellow]")
+        console.print("[dim]预演结束，未上传、未写状态[/dim]")
+        return ""
+
     # 获取 YouTube API 服务
     youtube = get_youtube_service(channel, config)
 
     # 上传
     video_id = upload_to_youtube(youtube, video_path, thumbnail_path, metadata, schedule_time)
+
+    # 配额记账（videos.insert ≈1600，thumbnails.set ≈50）
+    try:
+        record_upload_quota(channel, video_id, bool(thumbnail_path and thumbnail_path.exists()))
+    except Exception as e:
+        console.print(f"[yellow]配额记账失败（不影响上传）: {e}[/yellow]")
 
     if not no_update_status:
         update_topic_after_upload(channel, topic_id, video_id)
@@ -414,10 +444,12 @@ def main():
     parser.add_argument("--schedule", action="store_true", help="根据 config 设置排期发布时间")
     parser.add_argument("--no-update-status", action="store_true", help="上传后不更新选题状态")
     parser.add_argument("--force", action="store_true", help="即使已上传也强制重新上传（会产生重复视频）")
+    parser.add_argument("--dry-run", action="store_true", help="只做上传预检与预演，绝不调用 YouTube API")
     args = parser.parse_args()
 
     config = load_config(args.channel)
-    run_upload(args.channel, args.topic_id.zfill(3), config, args.schedule, args.no_update_status, args.force)
+    run_upload(args.channel, args.topic_id.zfill(3), config, args.schedule,
+               args.no_update_status, args.force, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

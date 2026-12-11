@@ -11,6 +11,30 @@
     </div>
   </div>
 
+  <div class="glass panel" style="margin-bottom:18px">
+    <div class="panel-title">发布闸门</div>
+    <div id="guardStatus" class="kv-grid" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+    <div class="row" style="border:none;justify-content:space-between">
+      <div class="form-hint" id="guardNotice" style="margin:0">平台级总开关默认关闭，仅允许预检与 dry-run。</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" onclick="runExecutorOnce()">检查到期排期</button>
+        <button class="btn btn-secondary" id="guardToggleBtn" onclick="togglePublishGuard()">开启真实发布</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="glass panel" style="margin-bottom:18px">
+    <div class="panel-title">上传预检 / dry-run</div>
+    <div class="row" style="border:none;justify-content:flex-start;gap:10px;flex-wrap:wrap">
+      <select id="pfChannel" style="min-width:150px"></select>
+      <input type="text" id="pfTopic" placeholder="选题 ID，如 001" style="width:130px">
+      <input type="text" id="pfTime" placeholder="排期时间（可选）" style="width:180px">
+      <button class="btn btn-secondary" onclick="runPreflight()">预检</button>
+      <button class="btn btn-primary" onclick="runUploadDryRun()">执行 dry-run</button>
+    </div>
+    <div id="preflightResult" style="margin-top:12px;font-size:12.5px;color:var(--text-dim)">点「预检」查看上传前检查项；预检与 dry-run 都不会调用 YouTube API。</div>
+  </div>
+
   <div class="grid-2" style="grid-template-columns:2fr 1fr">
     <div class="glass panel">
       <div class="panel-title">发布日历</div>

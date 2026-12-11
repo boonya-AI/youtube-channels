@@ -264,6 +264,22 @@ def compose_image_video(
 
     # 确保图片和音频数量匹配
     min_count = min(len(shot_images), len(shot_audios))
+    if len(shot_images) != len(shot_audios):
+        console.print(
+            f"[yellow]⚠️ 分镜资源数量不一致：图片 {len(shot_images)} 张 / 音频 {len(shot_audios)} 个，"
+            f"只能合成前 {min_count} 段[/yellow]"
+        )
+        try:
+            img_idx = {int(os.path.basename(p)[:2]) for p in shot_images
+                       if os.path.basename(p)[:2].isdigit()}
+            aud_idx = {int(os.path.basename(p)[:2]) for p in shot_audios
+                       if os.path.basename(p)[:2].isdigit()}
+            if aud_idx - img_idx:
+                console.print(f"[yellow]  缺图片的编号: {sorted(aud_idx - img_idx)}[/yellow]")
+            if img_idx - aud_idx:
+                console.print(f"[yellow]  缺音频的编号: {sorted(img_idx - aud_idx)}[/yellow]")
+        except Exception:
+            pass
     shot_images = shot_images[:min_count]
     shot_audios = shot_audios[:min_count]
 
@@ -293,6 +309,11 @@ def compose_image_video(
                 progress.update(task, description=f"[{seg_label}] 图片+音频→视频片段")
 
                 out_seg = tmp / f"segment_{i+1:03d}.mp4"
+                # 先清掉同名旧片段：否则本段合成失败时，残留的旧文件会被当成成功产物参与拼接
+                try:
+                    out_seg.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
                 # 获取音频时长（秒）
                 dur = _get_duration_ffmpeg(aud_path)
@@ -326,7 +347,7 @@ def compose_image_video(
                         _create_fallback_segment(tmp, out_seg, aud_path, w, h, fps, duration=dur)
                 else:
                     result = _run_ffmpeg(cmd, timeout=300, capture_output=True)
-                    if result.returncode != 0:
+                    if result.returncode != 0 or not out_seg.exists():
                         stderr_msg = result.stderr[-200:].decode("utf-8", errors="replace") if result.stderr else "unknown"
                         console.print(f"  [yellow]⚠️ 片段 {seg_label} 合成失败: {stderr_msg}[/yellow]")
                         # fallback: 用纯色画面
@@ -360,6 +381,15 @@ def compose_image_video(
             if result.returncode != 0:
                 stderr_msg = result.stderr[-500:].decode("utf-8", errors="replace") if result.stderr else "unknown"
                 raise RuntimeError(f"拼接失败: {stderr_msg}")
+
+            # 时长校验：成片必须覆盖全部音频，避免缺段时仍导出“成品”
+            merged_dur = _get_duration_ffmpeg(merged_raw) or 0
+            audio_total = sum((_get_duration_ffmpeg(a) or 0) for _, a in shot_audios)
+            if audio_total and merged_dur < audio_total * 0.9:
+                raise RuntimeError(
+                    f"成片时长 {merged_dur:.1f}s 明显短于音频合计 {audio_total:.1f}s，"
+                    f"可能有分镜片段缺失，已中止导出"
+                )
 
             # ── 3. 添加 BGM ──
             final_input = merged_raw
@@ -884,21 +914,27 @@ def compose_video(
 
 
 def generate_thumbnail(video_path: Path, thumbnail_path: Path, topic: dict, config: dict) -> None:
-    """从视频截取关键帧并叠加标题文字生成缩略图"""
+    """用 ffmpeg 抽关键帧 + Pillow 叠标题，生成 1280x720 缩略图（不依赖 moviepy）"""
     try:
-        from moviepy.editor import VideoFileClip
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
+        console.print("[yellow]缩略图跳过：未安装 Pillow（pip install pillow）[/yellow]")
         return
 
+    frame_path = thumbnail_path.with_suffix(".frame.png")
     try:
         # 截取视频 10% 处的帧
-        clip = VideoFileClip(str(video_path))
-        frame_time = clip.duration * 0.1
-        frame = clip.get_frame(frame_time)
-        clip.close()
+        duration = _get_duration_ffmpeg(video_path) or 0
+        seek = max(0.1, duration * 0.1)
+        grab_cmd = [
+            _get_ffmpeg_cmd(), "-y", "-ss", f"{seek:.2f}",
+            "-i", str(video_path), "-frames:v", "1", str(frame_path),
+        ]
+        r = _run_ffmpeg(grab_cmd, timeout=90, capture_output=True)
+        if r.returncode != 0 or not frame_path.exists():
+            raise RuntimeError("抽帧失败")
 
-        img = Image.fromarray(frame)
+        img = Image.open(str(frame_path)).convert("RGB")
         img = img.resize((1280, 720))
 
         # 叠加半透明黑色底部渐变
@@ -915,14 +951,16 @@ def generate_thumbnail(video_path: Path, thumbnail_path: Path, topic: dict, conf
         # 写入标题文字
         draw = ImageDraw.Draw(img)
         title = topic.get("topic", "")[:20]
-        try:
-            font_path = ROOT / "shared" / "fonts" / "NotoSansCJK-Bold.ttf"
-            if font_path.exists():
-                font = ImageFont.truetype(str(font_path), 60)
-            else:
-                font = ImageFont.load_default()
-        except Exception:
-            font = ImageFont.load_default()
+        font = ImageFont.load_default()
+        for cand in (ROOT / "shared" / "fonts" / "NotoSansCJK-Bold.ttf",
+                     Path("C:/Windows/Fonts/msyhbd.ttc"),
+                     Path("C:/Windows/Fonts/msyh.ttc")):
+            if cand.exists():
+                try:
+                    font = ImageFont.truetype(str(cand), 60)
+                    break
+                except Exception:
+                    continue
 
         # 文字描边
         for dx, dy in [(-2, -2), (2, -2), (-2, 2), (2, 2)]:
@@ -931,8 +969,14 @@ def generate_thumbnail(video_path: Path, thumbnail_path: Path, topic: dict, conf
 
         thumbnail_path.parent.mkdir(parents=True, exist_ok=True)
         img.save(str(thumbnail_path), "JPEG", quality=90)
+        console.print(f"[green]✓ 缩略图: {thumbnail_path.name}[/green]")
     except Exception as e:
         console.print(f"[yellow]缩略图生成失败（不影响主流程）: {e}[/yellow]")
+    finally:
+        try:
+            frame_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 # ──────────────────────────── 状态更新 ────────────────────────────

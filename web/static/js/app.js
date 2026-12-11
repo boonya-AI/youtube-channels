@@ -72,6 +72,30 @@ const MODULES = {
   },
 };
 
+// 左侧一级菜单元数据（分组 / 图标 / 名称 / 描述）——与 MODULES 共同构成导航单一数据源
+const MODULE_META = {
+  dashboard:  { group:'概览', label:'工作台',   desc:'全局概览 · 待办',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>' },
+  channels:   { group:'资源', label:'频道矩阵', desc:'多频道 · 独立授权',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/></svg>' },
+  content:    { group:'资源', label:'内容中心', desc:'视频库 · 选题池',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>' },
+  assets:     { group:'资源', label:'素材资产', desc:'图片 · 音频 · 成片',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 012-2h5l2 2h7a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>' },
+  production: { group:'工作流', label:'生产中心', desc:'流水线 · 任务队列',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l6 3V8l6 3V5l6 3v13z"/><path d="M3 21h18"/></svg>' },
+  publishing: { group:'工作流', label:'发布中心', desc:'排期 · 发布日历',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>' },
+  analytics:  { group:'工作流', label:'数据中心', desc:'表现 · 周报',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>' },
+  tools:      { group:'工具与配置', label:'创作工具', desc:'字幕 · 转写 · 配音',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>' },
+  settings:   { group:'工具与配置', label:'系统设置', desc:'模型 · TTS · 密钥',
+    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>' },
+};
+const MODULE_GROUPS = ['概览', '资源', '工作流', '工具与配置'];
+const _CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+
 // 旧 tab 名兼容 → [模块, 子tab]（保证老代码里的 switchTab('xxx') 不失效）
 const TAB_ALIAS = {
   dashboard:  ['dashboard','home'],
@@ -142,42 +166,128 @@ async function loadComponent(containerId, componentPath) {
   }
 }
 
-/* ════════════════ 导航：左侧模块 + 模块内子 tab ════════════════ */
+/* ════════════════ 导航：左侧可折叠一级/二级菜单 ════════════════ */
+let _expandedModules = new Set();
+let _sidebarCollapsed = false;
+try{
+  _expandedModules = new Set(JSON.parse(localStorage.getItem('wb_expanded_modules') || '[]'));
+  _sidebarCollapsed = localStorage.getItem('wb_sidebar_collapsed') === '1';
+}catch(e){}
 
-/** 切换左侧大模块 */
-async function switchModule(module, btn){
+function persistSidebarState(){
+  try{
+    localStorage.setItem('wb_expanded_modules', JSON.stringify([..._expandedModules]));
+    localStorage.setItem('wb_sidebar_collapsed', _sidebarCollapsed ? '1' : '0');
+  }catch(e){}
+}
+
+/** 依据 MODULES + MODULE_META 生成左侧菜单（分组 → 一级 → 二级） */
+function renderSidebar(){
+  const root = $('sideMenuRoot');
+  if(!root) return;
+  let html = '';
+  MODULE_GROUPS.forEach(group=>{
+    const mods = Object.keys(MODULES).filter(m=>(MODULE_META[m]?.group||'其他')===group);
+    if(!mods.length) return;
+    html += `<div class="side-group-label">${group}</div>`;
+    html += mods.map(m=>{
+      const meta = MODULE_META[m] || {label:m, desc:''};
+      const subs = MODULES[m].tabs.map(t=>
+        `<button class="side-sub-item" data-module="${m}" data-sub="${t.id}" onclick="onSideSubClick('${m}','${t.id}')"><span class="side-sub-mark"></span>${t.label}</button>`
+      ).join('');
+      return `<div class="side-group" data-mod="${m}">
+        <button class="side-item side-l1" data-module="${m}" title="${meta.label}" onclick="onSideModuleClick('${m}')">
+          <span class="side-icon">${meta.icon||''}</span>
+          <span class="side-text"><b>${meta.label}</b><small>${meta.desc||''}</small></span>
+          <span class="side-chevron">${_CHEVRON}</span>
+        </button>
+        <div class="side-sub">${subs}</div>
+      </div>`;
+    }).join('');
+  });
+  root.innerHTML = html;
+  syncSidebarState();
+}
+
+/** 只做 class 同步，不重建 DOM（避免切换时的闪烁） */
+function syncSidebarState(){
+  const aside = $('sidebar-container');
+  if(aside) aside.classList.toggle('collapsed', _sidebarCollapsed);
+  const btn = $('sidebarCollapseBtn');
+  if(btn){ btn.title = _sidebarCollapsed ? '展开侧栏' : '收起侧栏'; btn.setAttribute('aria-label', btn.title); }
+  document.querySelectorAll('.side-group').forEach(g=>{
+    const m = g.dataset.mod;
+    g.classList.toggle('open', _expandedModules.has(m));
+    g.classList.toggle('current', m===currentTab);
+    const l1 = g.querySelector('.side-l1');
+    if(l1) l1.classList.toggle('active', m===currentTab);
+  });
+  document.querySelectorAll('.side-sub-item').forEach(b=>{
+    b.classList.toggle('active', b.dataset.module===currentTab && b.dataset.sub===currentSubTab);
+  });
+}
+
+/** 整个侧栏收起为图标条 / 展开 */
+function toggleSidebar(){
+  _sidebarCollapsed = !_sidebarCollapsed;
+  persistSidebarState();
+  syncSidebarState();
+}
+
+/** 点击一级菜单：当前域仅折叠/展开；其他域展开并进入其默认子页 */
+async function onSideModuleClick(module){
+  if(!MODULES[module]) return;
+  if(currentTab === module && !_sidebarCollapsed){
+    if(_expandedModules.has(module)) _expandedModules.delete(module);
+    else _expandedModules.add(module);
+    persistSidebarState();
+    syncSidebarState();
+    return;
+  }
+  _expandedModules.add(module);
+  persistSidebarState();
+  await switchModule(module);
+}
+
+/** 点击二级菜单 */
+async function onSideSubClick(module, subId){
+  if(module !== currentTab){
+    _expandedModules.add(module);
+    persistSidebarState();
+    await switchModule(module, subId);
+  }else{
+    await switchSubTab(subId);
+  }
+}
+
+/** 切换左侧大模块；第二参数可为字符串子页 id，兼容旧代码传入的按钮 DOM */
+async function switchModule(module, subOrBtn){
   if(!MODULES[module]){ toast('未知模块: '+module, 'error'); return; }
-  document.querySelectorAll('.side-item').forEach(b=>b.classList.remove('active'));
-  if(!btn) btn = document.querySelector(`.side-item[data-module="${module}"]`);
-  if(btn) btn.classList.add('active');
-
   currentTab = module;
-  renderSubTabs(module);
-  const def = MODULES[module].default;
+  _expandedModules.add(module);
+  persistSidebarState();
+  syncSidebarState();
+  const subId = (typeof subOrBtn === 'string') ? subOrBtn : null;
+  const def = (subId && MODULES[module].tabs.some(t=>t.id===subId)) ? subId : MODULES[module].default;
   await switchSubTab(def);
 }
 
-/** 渲染模块内部的子 tab 栏 */
+/** 内容区顶部面包屑（替代原横向子 tab，导航已收归左侧） */
 function renderSubTabs(module){
   const wrap = $('subtab-container');
   if(!wrap) return;
-  const tabs = MODULES[module].tabs;
-  if(tabs.length <= 1){ wrap.innerHTML = ''; return; }
-  wrap.innerHTML = `<div class="sub-tabs">` + tabs.map(t=>
-    `<button class="tab-btn ${t.id===currentSubTab?'active':''}" data-sub="${t.id}" onclick="switchSubTab('${t.id}', this)">${t.label}</button>`
-  ).join('') + `</div>`;
+  const meta = MODULE_META[module] || {label:module};
+  const sub = (MODULES[module]?.tabs || []).find(t=>t.id===currentSubTab)?.label || '';
+  wrap.innerHTML = `<div class="breadcrumb"><span>${meta.label}</span>` +
+    (sub ? `<span class="crumb-sep">/</span><span class="crumb-current">${sub}</span>` : '') + `</div>`;
 }
 
-/** 切换模块内的子 tab，加载对应组件并初始化 */
+/** 切换模块内的子页，加载对应组件并初始化 */
 async function switchSubTab(subId, btn){
   const module = currentTab;
   const defs = MODULES[module].tabs;
   const tab = defs.find(t=>t.id===subId);
   if(!tab){ toast('未知子页面: '+subId, 'error'); return; }
-
-  document.querySelectorAll('.sub-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
-  if(!btn) btn = document.querySelector(`.sub-tabs .tab-btn[data-sub="${subId}"]`);
-  if(btn) btn.classList.add('active');
 
   const container = $('tab-content-container');
   if(!container) return;
@@ -186,6 +296,8 @@ async function switchSubTab(subId, btn){
     if(!res.ok) throw new Error('HTTP '+res.status);
     container.innerHTML = await res.text();
     currentSubTab = subId;
+    syncSidebarState();
+    renderSubTabs(module);
     try{
       if(typeof window[tab.init] === 'function') await window[tab.init]();
     }catch(initErr){
@@ -202,11 +314,11 @@ async function switchTab(name, btn){
   const alias = TAB_ALIAS[name];
   if(alias){
     const [mod, sub] = alias;
-    if(mod !== currentTab){ currentSubTab = sub; await switchModule(mod); }
+    if(mod !== currentTab) await switchModule(mod, sub);
     else await switchSubTab(sub);
     return;
   }
-  if(MODULES[name]){ await switchModule(name, btn); return; }
+  if(MODULES[name]){ await switchModule(name); return; }
   toast('未知页面: '+name, 'error');
 }
 
@@ -441,6 +553,7 @@ function renderCalendar(){
 
 async function loadPublishing(){
   const statsEl = $('publishStats');
+  loadPublishingGuard();
   if(!statsEl) return;
   try{
     _schedulesCache = await api('/publish/schedules');
@@ -478,6 +591,97 @@ async function loadPublishing(){
         : '<div class="muted">暂无已发布视频（能力建设期，正常）。</div>';
     }
   }catch(e){ statsEl.textContent = '加载失败：'+e.message; }
+}
+
+/* ════════════════ 发布闸门 / 预检 / dry-run ════════════════ */
+async function loadPublishingGuard(){
+  const box = $('guardStatus');
+  if(!box) return;
+  try{
+    const g = await api('/publish/guard');
+    const q = g.quota || {}, tok = g.token || {}, on = g.allow_real_publish;
+    box.innerHTML = `
+      <div class="kv-item"><div class="kv-label">真实发布</div><div class="kv-value" style="font-size:14px"><span class="dot ${on?'dot-warn':'dot-off'}"></span>${on?'已开启':'关闭'}</div></div>
+      <div class="kv-item"><div class="kv-label">今日配额</div><div class="kv-value">${q.used_today||0} / ${q.daily_limit||10000}</div></div>
+      <div class="kv-item"><div class="kv-label">剩余可上传</div><div class="kv-value" style="color:var(--accent)">${q.estimated_uploads_left||0} 次</div></div>
+      <div class="kv-item"><div class="kv-label">到期排期</div><div class="kv-value">${g.due_schedules||0}</div></div>
+      <div class="kv-item"><div class="kv-label">授权 Token</div><div class="kv-value" style="font-size:14px"><span class="dot ${tok.valid?'dot-ok':'dot-off'}"></span>${tok.valid?'有效':'失效'}</div></div>`;
+    const notice = $('guardNotice');
+    if(notice) notice.textContent = g.reauth_warning || (on
+      ? '总开关已开启：upload 步骤将真实调用 YouTube 上传 API，请谨慎。'
+      : '平台级总开关默认关闭，仅允许预检与 dry-run。');
+    const btn = $('guardToggleBtn');
+    if(btn) btn.textContent = on ? '关闭真实发布' : '开启真实发布';
+    const sel = $('pfChannel');
+    if(sel && !sel.options.length){
+      const channels = await api('/channels');
+      sel.innerHTML = channels.map(c=>`<option value="${c.name}">${c.display_name||c.name}</option>`).join('');
+    }
+  }catch(e){ box.textContent = '加载失败：'+e.message; }
+}
+
+async function togglePublishGuard(){
+  try{
+    const g = await api('/publish/guard');
+    const turnOn = !g.allow_real_publish;
+    if(turnOn && !confirm('开启后，流水线 upload 步骤将真实调用 YouTube 上传 API。\n\n请确认：已完成真实频道定位与独立凭据授权，且内容与频道定位一致。\n\n确定开启？')) return;
+    await api('/publish/guard', {method:'PUT', body:JSON.stringify({allow:turnOn, confirm:true})});
+    toast(turnOn?'真实发布已开启':'真实发布已关闭','success');
+    loadPublishingGuard();
+  }catch(e){ toast('切换失败：'+e.message,'error'); }
+}
+
+function renderPreflight(r){
+  const checks = (r.checks||[]).map(c=>`<div class="row" style="padding:5px 0"><span><span class="dot ${c.ok?'dot-ok':'dot-off'}"></span>${c.name}</span><span class="muted">${c.detail||''}</span></div>`).join('');
+  const warns = (r.warnings||[]).map(w=>`<div style="color:var(--yellow);padding:3px 0">· ${w}</div>`).join('');
+  return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div><div class="kv-label" style="margin-bottom:6px">检查项</div>${checks}</div>
+    <div><div class="kv-label" style="margin-bottom:6px">预演结果</div>
+      <div class="row"><span>隐私状态</span><span>${r.would_privacy||'—'}</span></div>
+      <div class="row"><span>配额消耗</span><span>${r.would_cost_units||0} units</span></div>
+      <div class="row"><span>目标频道</span><span>${r.target?r.target.decided_by:'—'}</span></div>
+      <div class="row"><span>闸门</span><span>${r.guard_open?'已开启':'关闭（仅 dry-run）'}</span></div>
+      ${warns?`<div style="margin-top:10px">${warns}</div>`:''}
+    </div></div>`;
+}
+
+async function runPreflight(){
+  const out = $('preflightResult');
+  const channel = $('pfChannel').value;
+  const topic_id = $('pfTopic').value.trim().padStart(3,'0');
+  if(!topic_id){ toast('请填选题 ID','warning'); return; }
+  if(out) out.innerHTML = '<span class="spinner"></span> 预检中...';
+  try{
+    const r = await api('/publish/preflight', {method:'POST', body:JSON.stringify({
+      channel, topic_id, scheduled_at:$('pfTime').value.trim(), schedule:false})});
+    out.innerHTML = renderPreflight(r);
+  }catch(e){ out.textContent = '预检失败：'+e.message; }
+}
+
+async function runExecutorOnce(){
+  try{
+    const r = await api('/publish/executor/run', {method:'POST', body:JSON.stringify({dry_run:true})});
+    const s = r.stats || {};
+    toast(`排期检查完成：到期 ${s.checked||0} / 发布 ${s.published||0} / 跳过 ${s.skipped||0} / 失败 ${s.failed||0}`,'success');
+    loadPublishingGuard();
+  }catch(e){ toast('检查失败：'+e.message,'error'); }
+}
+
+async function runUploadDryRun(){
+  const out = $('preflightResult');
+  const channel = $('pfChannel').value;
+  const topic_id = $('pfTopic').value.trim().padStart(3,'0');
+  if(!topic_id){ toast('请填选题 ID','warning'); return; }
+  if(out) out.innerHTML = '<span class="spinner"></span> dry-run 预演中（不调用 YouTube API）...';
+  try{
+    const r = await api('/publish/dry-run', {method:'POST', body:JSON.stringify({
+      channel, topic_id, scheduled_at:$('pfTime').value.trim(), schedule:false})});
+    out.innerHTML = (r.ok?'':'<div style="color:var(--red);margin-bottom:8px">预演中断，见日志</div>')
+      + renderPreflight(r)
+      + `<pre class="log-box" style="margin-top:12px;max-height:220px">${(r.dry_run_log||'').replace(/</g,'&lt;')||'(无输出)'}</pre>`;
+    toast('dry-run 完成，未上传','success');
+    loadPublishingGuard();
+  }catch(e){ out.textContent = 'dry-run 失败：'+e.message; }
 }
 
 async function showScheduleModal(){
@@ -545,23 +749,146 @@ async function loadAnalytics(){
   }catch(e){ listEl.textContent = '加载失败：'+e.message; }
 }
 
-/* ════════════════ 素材资产（S4-3 只读扫描） ════════════════ */
+/* ════════════════ 素材资产（缩略图网格 / 列表，只读扫描） ════════════════ */
+let _assetsCache = [];
+let _assetView = 'grid';
+try{ _assetView = localStorage.getItem('wb_asset_view') || 'grid'; }catch(e){}
+
+const ASSET_KIND_LABEL = {
+  images:'分镜图', thumbnails:'缩略图', videos:'成片', audio:'音频', scripts:'脚本'
+};
+const ASSET_FALLBACK_ICON = {
+  images:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6-2-2-5 5"/></svg>',
+  thumbnails: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6-2-2-5 5"/></svg>',
+  videos:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
+  audio:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  scripts:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+};
+
+/** 后端返回的是相对 ROOT 的路径，逐段编码后可直接访问 /channels 静态挂载 */
+function assetUrl(a){
+  const p = (a.url || ('/' + (a.path||''))).replace(/\\/g,'/');
+  return p.split('/').map((s,i)=> i===0 ? s : encodeURIComponent(s)).join('/');
+}
+
+async function initAssetFilters(){
+  const sel = $('assetChannelFilter');
+  if(!sel || sel.dataset.ready) return;
+  try{
+    const chs = await api('/channels');
+    sel.innerHTML = '<option value="">全部频道</option>' +
+      chs.map(c=>`<option value="${escHtml(c.name)}">${escHtml(c.display_name||c.name)}</option>`).join('');
+    sel.dataset.ready = '1';
+  }catch(e){}
+}
+
+function setAssetView(view){
+  _assetView = view;
+  try{ localStorage.setItem('wb_asset_view', view); }catch(e){}
+  const g = $('assetViewGrid'), l = $('assetViewList');
+  if(g) g.classList.toggle('active', view==='grid');
+  if(l) l.classList.toggle('active', view==='list');
+  renderAssets(_assetsCache);
+}
+
 async function loadAssets(){
   const listEl = $('assetsList');
   if(!listEl) return;
+  await initAssetFilters();
   try{
     const kind = $('assetKindFilter')?.value || '';
-    const assets = await api('/assets/list'+(kind?'?kind='+kind:''));
-    if(!assets.length){ listEl.innerHTML = '<div class="muted">没有匹配的素材资产。</div>'; return; }
-    listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
-      <thead><tr><th>类型</th><th>频道</th><th>文件</th><th>大小</th><th>修改时间</th></tr></thead>
-      <tbody>${assets.map(a=>`<tr>
-        <td><span class="channel-tag">${a.kind}</span></td><td>${a.channel}</td>
-        <td class="mono" style="max-width:380px;overflow:hidden;text-overflow:ellipsis">${a.name}</td>
-        <td class="mono muted">${a.size_kb} KB</td>
-        <td class="mono muted">${(a.modified_at||'').replace('T',' ')}</td></tr>`).join('')}</tbody></table></div>`;
+    const ch = $('assetChannelFilter')?.value || '';
+    const q = ['limit=500'];
+    if(kind) q.push('kind='+encodeURIComponent(kind));
+    if(ch) q.push('channel='+encodeURIComponent(ch));
+    const assets = await api('/assets/list?'+q.join('&'));
+    _assetsCache = assets;
+    const g = $('assetViewGrid'), l = $('assetViewList');
+    if(g) g.classList.toggle('active', _assetView==='grid');
+    if(l) l.classList.toggle('active', _assetView==='list');
+    renderAssets(assets);
   }catch(e){ listEl.textContent = '加载失败：'+e.message; }
 }
+
+function renderAssets(assets){
+  const listEl = $('assetsList');
+  if(!listEl) return;
+  const countEl = $('assetCount');
+  if(countEl) countEl.textContent = assets.length + ' 项资产';
+  if(!assets.length){ listEl.innerHTML = '<div class="empty-state">没有匹配的素材资产。</div>'; return; }
+
+  if(_assetView === 'list'){
+    listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>类型</th><th>频道</th><th>文件</th><th>大小</th><th>修改时间</th></tr></thead>
+      <tbody>${assets.map((a,i)=>`<tr class="clickable" onclick="openAssetPreview(${i})">
+        <td><span class="channel-tag">${ASSET_KIND_LABEL[a.kind]||a.kind}</span></td><td>${escHtml(a.channel)}</td>
+        <td class="mono" style="max-width:380px;overflow:hidden;text-overflow:ellipsis">${escHtml(a.name)}</td>
+        <td class="mono muted">${a.size_kb} KB</td>
+        <td class="mono muted">${(a.modified_at||'').replace('T',' ')}</td></tr>`).join('')}</tbody></table></div>`;
+    return;
+  }
+
+  listEl.innerHTML = `<div class="asset-grid">` + assets.map((a,i)=>{
+    const url = assetUrl(a);
+    let media = '';
+    if(a.kind==='images' || a.kind==='thumbnails'){
+      media = `<img src="${url}" loading="lazy" alt="" onerror="this.style.display='none'">`;
+    }else if(a.kind==='videos'){
+      media = `<video src="${url}#t=0.5" preload="metadata" muted playsinline onerror="this.style.display='none'"></video>`;
+    }
+    return `<div class="asset-card" onclick="openAssetPreview(${i})" title="${escHtml(a.name)}">
+      <div class="asset-thumb">
+        <span class="asset-fallback">${ASSET_FALLBACK_ICON[a.kind]||ASSET_FALLBACK_ICON.scripts}</span>
+        ${media}
+        <span class="asset-kind-badge">${ASSET_KIND_LABEL[a.kind]||a.kind}</span>
+      </div>
+      <div class="asset-card-body">
+        <div class="asset-name">${escHtml(a.name)}</div>
+        <div class="asset-meta"><span>${escHtml(a.channel)}</span><span class="mono">${a.size_kb} KB</span></div>
+        <div class="asset-meta muted">${(a.modified_at||'').replace('T',' ').slice(0,16)}</div>
+      </div>
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+function openAssetPreview(i){
+  const a = _assetsCache[i];
+  if(!a) return;
+  const url = assetUrl(a);
+  $('assetPreviewTitle').textContent = a.name;
+  $('assetPreviewMeta').textContent =
+    `${a.channel} · ${ASSET_KIND_LABEL[a.kind]||a.kind} · ${a.size_kb} KB · ${(a.modified_at||'').replace('T',' ')}`;
+  $('assetPreviewLink').href = url;
+  const body = $('assetPreviewBody');
+  if(a.kind==='images' || a.kind==='thumbnails'){
+    body.innerHTML = `<img class="asset-preview-media" src="${url}" alt="">`;
+  }else if(a.kind==='videos'){
+    body.innerHTML = `<video class="asset-preview-media" src="${url}" controls preload="metadata"></video>`;
+  }else if(a.kind==='audio'){
+    body.innerHTML = `<div class="asset-preview-audio"><span class="asset-fallback">${ASSET_FALLBACK_ICON.audio}</span>
+      <audio src="${url}" controls style="width:100%;margin-top:20px"></audio></div>`;
+  }else{
+    body.innerHTML = `<pre class="asset-preview-text" id="assetPreviewText">加载中...</pre>`;
+    fetch(url).then(r=>r.text()).then(t=>{
+      const el = $('assetPreviewText'); if(el) el.textContent = t;
+    }).catch(e=>{ const el = $('assetPreviewText'); if(el) el.textContent = '无法读取文件内容：'+e.message; });
+  }
+  $('assetPreviewModal').style.display = 'flex';
+}
+
+function closeAssetPreview(){
+  const modal = $('assetPreviewModal');
+  if(!modal) return;
+  modal.style.display = 'none';
+  $('assetPreviewBody').innerHTML = '';
+}
+
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape'){
+    const modal = $('assetPreviewModal');
+    if(modal && modal.style.display !== 'none') closeAssetPreview();
+  }
+});
 
 /* ════════════════ 任务队列（S2-4 真实数据 + 失败步重试） ════════════════ */
 async function loadTaskQueue(){
@@ -1143,7 +1470,6 @@ function startSSE(url, body){
   const statusDot = $('statusDot');
   if(statusDot){
     statusDot.style.background = 'var(--yellow)';
-    statusDot.style.boxShadow = '0 0 8px var(--yellow)';
   }
   const btnFull = $('btnFullPipeline');
   if(btnFull) btnFull.disabled = true;
@@ -1210,7 +1536,6 @@ function finishSSE(){
   const statusDot = $('statusDot');
   if(statusDot){
     statusDot.style.background = 'var(--green)';
-    statusDot.style.boxShadow = '0 0 8px var(--green)';
   }
   const btnFull = $('btnFullPipeline');
   if(btnFull) btnFull.disabled = false;
@@ -2907,6 +3232,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     setLoaderText('加载界面组件...');
     await loadComponent('nav-container', '/components/nav.html');
     await loadComponent('sidebar-container', '/components/tabnav.html');
+    renderSidebar();
 
     setLoaderText('读取频道数据...');
     await loadChannels();

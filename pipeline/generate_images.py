@@ -53,7 +53,7 @@ SEGMENT_HEADER = re.compile(
     r"^\**\[(HOOK|SEGMENT\s*\d*|CTA)[^\]]*\]\**",
     re.IGNORECASE,
 )
-VISUAL_LINE = re.compile(r"^\**画面[：:]\**\s*(.+)", re.IGNORECASE)
+VISUAL_LINE = re.compile(r"^\**[畫画]面[：:]\**\s*(.+)", re.IGNORECASE)
 NARRATION_LINE = re.compile(r"^\**旁白[：:]\**\s*(.+)", re.IGNORECASE)
 
 

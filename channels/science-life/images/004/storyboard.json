@@ -1,0 +1,51 @@
+{
+  "topic_id": "004",
+  "channel": "science-life",
+  "provider": "pollinations",
+  "model": "pollinations",
+  "image_size": "1920x1080",
+  "shots": [
+    {
+      "index": 1,
+      "label": "HOOK - 0:00-0:15",
+      "narration": "想像一下，你正躺在手術台上，心電圖完全變成一條直線，醫生宣告你的生命正式結束。但就在這一刻，你的大腦——突然爆發出比生前還劇烈的腦電波！這不是科幻電影，這是2023年科學家真正觀測到的現象。**人死後，大腦真的還會「活」嗎？接下來的答案，顛覆了我的認知。**",
+      "visual_prompt": "A flatlined heart monitor in a sterile operating room, slowly zooming into a patient's head, then a sudden flash of bright blue and orange neural activity inside the brain, high contrast, cinematic, dramatic lighting.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\01_HOOK_-_0-00-0-15.jpg"
+    },
+    {
+      "index": 2,
+      "label": "SEGMENT 1 - 0:15-1:30",
+      "narration": "這一切要從密西根大學一個堪稱「禁忌」的實驗說起。研究團隊在幾隻即將自然死亡的大鼠身上，全程監控牠們的大腦活動。結果你猜怎麼著？就在心臟停止跳動、血液不再供應大腦的瞬間，大腦竟然像被按下了「生命重置鍵」，**爆發出大量高頻率的伽瑪波**。而且你知道嗎？這種伽瑪波，正是人類在進行高度專注、甚至是回憶夢境時才會出現的腦波。也就是說，這群大鼠在死亡的那幾秒，大腦活躍的程度，比牠們活著的時候還誇張。",
+      "visual_prompt": "A close up of a rat in a scientific cage, electrodes connected to its skull, with real-time brain wave graphs on a monitor. The waves suddenly spike violently after the rat goes still, creating a visual burst of energy, lab setting, cool blue and green tones, scientific.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\02_SEGMENT_1_-_0-15-1-30.jpg"
+    },
+    {
+      "index": 3,
+      "label": "SEGMENT 2 - 1:30-2:45",
+      "narration": "這還不是最驚人的。另一項針對瀕死人類的研究更毛骨悚然：科學家發現，病人被宣告死亡之後，大腦的電波活動會持續 **長達10分鐘**！這10分鐘裡，大腦並不是死氣沉沉，而是像在播放一場「人生跑馬燈」的終極快轉。他們推測，這可能是大腦缺氧前，最後一次失控的「放電」。**就像電腦當機前，硬碟會瘋狂運轉試圖存檔一樣。** 但問題來了，如果大腦都死了，這些訊號是誰在傳達？",
+      "visual_prompt": "A split screen showing an EEG readout of a human patient post-mortem. Left side shows flatline, right side shows chaotic, beautiful fractal-like patterns of brain waves. Human silhouette in the background fading away, mystical, documentary style.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\03_SEGMENT_2_-_1-30-2-45.jpg"
+    },
+    {
+      "index": 4,
+      "label": "SEGMENT 3 - 2:45-4:00",
+      "narration": "這就不得不說到大家最熟悉的「瀕死體驗」了。很多人說死前會看到強光、看到過世的親人，甚至靈魂出竅。以前我們覺得這是神蹟，但神經科學家現在提出一個很酷的解釋：**你的大腦可能正在「內建VR」**。原來，當大腦缺氧時，顳葉和頂葉交界處會異常放電，這個區域剛好掌管我們的身體位置感。一旦它錯亂，你就會感覺自己飄在空中，看著下方的自己。而走馬燈，正是剛剛我們說到的，大腦爆炸性回憶機制的副產物。",
+      "visual_prompt": "An ethereal human silhouette floating above a medical bed, looking down at their own body. The room is dark except for a single bright light from above. The brain is shown with highlighted temporal and parietal lobes glowing red, futuristic medical visualization.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\04_SEGMENT_3_-_2-45-4-00.jpg"
+    },
+    {
+      "index": 5,
+      "label": "SEGMENT 4 - 4:00-4:45",
+      "narration": "所以，意識到底是什麼？它真的只存在於大腦的硬體裡嗎？還是說，當肉體結束的那一刻，意識其實還「在線」了一小段時間？目前科學界還在爭論。但我個人覺得最浪漫的說法是：**死亡不是瞬間的斷電，而是一場緩慢的「關機動畫」**。每個人的關機程序都不一樣，有人是10秒，有人是10分鐘。而這個過程，很可能就是我們這輩子最盛大的一場夢境。",
+      "visual_prompt": "Abstract visualization of consciousness as a glowing cloud of particles leaving a body and dissipating into a starry sky. The particles morph into dream-like images (a clock, a face, a tree). Slow motion, beautiful, galaxy nebula in background, philosophical, artistic.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\05_SEGMENT_4_-_4-00-4-45.jpg"
+    },
+    {
+      "index": 6,
+      "label": "CTA - 4:45-5:00",
+      "narration": "搞不好下次當你身邊有人提起「死而復生」的奇幻經驗時，你可以用這個大腦關機動畫來解釋給他聽。如果你也喜歡這種把深奧科學講成故事的感覺，**記得按讚、訂閱**，並開啟小鈴鐺，不要錯過下一集關於「夢境」的驚人秘密。我是 [你的名字]，我們在科學的人生裡，繼續探索未知。",
+      "visual_prompt": "A shot of the host smiling, holding a coffee cup, in a cozy library setting with brain diagrams on the wall. Text overlay: \"訂閱科學的人生\". Warm, inviting, friendly.",
+      "image_path": "D:\\AI\\python\\projects\\youtube-channels\\channels\\science-life\\images\\004\\06_CTA_-_4-45-5-00.jpg"
+    }
+  ]
+}

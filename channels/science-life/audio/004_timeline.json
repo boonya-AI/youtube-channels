@@ -1,0 +1,42 @@
+{
+  "topic_id": "004",
+  "topic": "人死後大腦還會活多久",
+  "timeline": [
+    {
+      "label": "HOOK - 0:00-0:15",
+      "start": 0.0,
+      "end": 31.08,
+      "index": 1
+    },
+    {
+      "label": "SEGMENT 1 - 0:15-1:30",
+      "start": 31.08,
+      "end": 75.07,
+      "index": 2
+    },
+    {
+      "label": "SEGMENT 2 - 1:30-2:45",
+      "start": 75.07,
+      "end": 116.13,
+      "index": 3
+    },
+    {
+      "label": "SEGMENT 3 - 2:45-4:00",
+      "start": 116.13,
+      "end": 158.32,
+      "index": 4
+    },
+    {
+      "label": "SEGMENT 4 - 4:00-4:45",
+      "start": 158.32,
+      "end": 194.61,
+      "index": 5
+    },
+    {
+      "label": "CTA - 4:45-5:00",
+      "start": 194.61,
+      "end": 222.67,
+      "index": 6
+    }
+  ]
+}

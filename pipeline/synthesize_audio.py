@@ -137,8 +137,8 @@ SEGMENT_PATTERN = re.compile(
 )
 # 匹配「旁白：xxx」格式（新分镜格式）
 NARRATION_LINE = re.compile(r"^\**旁白[：:]\**\s*(.+)", re.IGNORECASE)
-# 匹配「画面：xxx」格式（跳过，不需要配音）
-VISUAL_LINE = re.compile(r"^\**画面[：:]\**\s*", re.IGNORECASE)
+# 匹配「画面：/畫面：xxx」格式（跳过，不需要配音）；脚本为繁中，须兼容「畫面」
+VISUAL_LINE = re.compile(r"^\**[畫画]面[：:]\**\s*", re.IGNORECASE)
 
 
 def parse_script_segments(script_content: str) -> list[dict]:

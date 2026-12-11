@@ -155,6 +155,18 @@ class Database:
             );
             CREATE INDEX IF NOT EXISTS idx_publish_schedule_time
                 ON publish_schedule(status, scheduled_at);
+
+            -- YouTube Data API 配额用量（发布闸门 / 配额监控）
+            CREATE TABLE IF NOT EXISTS api_quota_usage (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel     TEXT NOT NULL,
+                action      TEXT NOT NULL,               -- videos.insert / thumbnails.set / ...
+                units       INTEGER NOT NULL DEFAULT 0,
+                video_id    TEXT NOT NULL DEFAULT '',
+                created_at  TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_quota_created
+                ON api_quota_usage(created_at);
         """)
         # 旧库补列（CREATE TABLE IF NOT EXISTS 不会为已存在的表加列）
         self._ensure_column("pipeline_runs", "retry_count", "INTEGER NOT NULL DEFAULT 0")
@@ -512,6 +524,38 @@ class Database:
         cursor = self._conn.execute("DELETE FROM publish_schedule WHERE id=?", (schedule_id,))
         self._conn.commit()
         return cursor.rowcount > 0
+
+    # ─── YouTube Data API 配额用量（发布闸门） ───
+
+    def record_quota(self, channel: str, action: str, units: int,
+                     video_id: str = "") -> int:
+        """记录一次 API 配额消耗。"""
+        cur = self._conn.execute("""
+            INSERT INTO api_quota_usage (channel, action, units, video_id, created_at)
+            VALUES (?, ?, ?, ?, ?)
+        """, (channel, action, int(units), video_id, datetime.now().isoformat()))
+        self._conn.commit()
+        return cur.lastrowid
+
+    def quota_used_since(self, since: str) -> int:
+        """统计指定时间之后的配额消耗。"""
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(units),0) AS u FROM api_quota_usage WHERE created_at>=?",
+            (since,)
+        ).fetchone()
+        return int(row["u"] if row else 0)
+
+    def quota_used_today(self) -> int:
+        """今日（本地时间）配额消耗；YouTube 配额按美西时间重置，此处做保守估算。"""
+        return self.quota_used_since(datetime.now().replace(
+            hour=0, minute=0, second=0, microsecond=0).isoformat())
+
+    def list_quota_usage(self, limit: int = 50) -> list[dict]:
+        """最近的配额消耗明细。"""
+        rows = self._conn.execute(
+            "SELECT * FROM api_quota_usage ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     # ─── YAML 导出（兼容/备份） ───
 

@@ -93,6 +93,7 @@ class PipelineStepRequest(BaseModel):
     step: str  # topics / script / audio / video / upload / analytics
     topic_id: str = ""
     schedule: bool = False
+    dry_run: bool = False          # upload 步骤预演，绝不调用 YouTube API
 
 class PipelineFullRequest(BaseModel):
     channel: str
@@ -112,6 +113,26 @@ class ScheduleRequest(BaseModel):
     channel: str
     topic_id: str
     scheduled_at: str               # ISO 8601，如 2026-12-20T18:00:00
+
+
+class PreflightRequest(BaseModel):
+    """上传前预检请求（只读，不调用 YouTube API）"""
+    channel: str
+    topic_id: str
+    scheduled_at: str = ""
+    schedule: bool = False
+
+
+class GuardSwitchRequest(BaseModel):
+    """切换平台级真实发布总开关（需显式确认）"""
+    allow: bool
+    confirm: bool = False
+
+
+class ExecutorRunRequest(BaseModel):
+    """手动跑一轮排期执行器（默认 dry_run，安全）"""
+    dry_run: bool = True
+    channel: str = ""
 
 
 # ═══════════════════════════════ REST API ═══════════════════════════════
@@ -334,15 +355,30 @@ def _classify_error(e: Exception) -> tuple[str, str]:
     return etype, f"执行失败（{etype}）：{msg}"
 
 
-def _run_step_sync(channel: str, step: str, topic_id: str, schedule: bool):
+def _run_step_sync(channel: str, step: str, topic_id: str, schedule: bool,
+                   dry_run: bool = False):
     """同步执行单个 pipeline 步骤，yield SSE 事件
-    
+
     改进版（集成 PipelineState）：
-      1. 运行前：获取运行锁 + 检查前置依赖
+      1. 运行前：获取运行锁 + 检查前置依赖 + 发布闸门
       2. 运行中：正常 yield 日志
       3. 运行后：标记步骤状态 + 释放锁
     """
     config = _load_config(channel)
+
+    # ═══ 发布闸门：upload 步骤在拿锁之前先拦截，避免误真实发布 ═══
+    if step == "upload":
+        from publish_guard import allow_real_publish, preflight
+        if not allow_real_publish() and not dry_run:
+            pf = preflight(channel, topic_id, schedule=schedule)
+            yield _sse_event("error", {
+                "type": "guard",
+                "message": "真实发布被平台级闸门拦截（ALLOW_REAL_PUBLISH=false）。"
+                           "当前为能力建设期，请先做预检 / dry-run；"
+                           "确认真实频道定位后再显式开启开关。",
+                "preflight": pf,
+            })
+            return
 
     # ═══ 创建 PipelineState 实例 ═══
     from state import PipelineState
@@ -381,7 +417,7 @@ def _run_step_sync(channel: str, step: str, topic_id: str, schedule: bool):
         elif step == "video":
             yield from _exec_video(channel, topic_id, config, state)
         elif step == "upload":
-            yield from _exec_upload(channel, topic_id, config, schedule, state)
+            yield from _exec_upload(channel, topic_id, config, schedule, state, dry_run)
         elif step == "analytics":
             yield from _exec_analytics(channel, config, state)
         else:
@@ -477,15 +513,28 @@ def _exec_video(channel: str, topic_id: str, config: dict, state):
     yield _sse_event("log", {"text": f"\u2705 视频合成完成: {video_path}"})
 
 
-def _exec_upload(channel: str, topic_id: str, config: dict, schedule: bool, state):
-    """Step 6: 上传到 YouTube"""
+def _exec_upload(channel: str, topic_id: str, config: dict, schedule: bool,
+                 state, dry_run: bool = False):
+    """Step 6: 上传到 YouTube（dry_run 时只预演，不调 API、不写状态）"""
     if not topic_id:
         yield _sse_event("error", {"type": "param", "message": "请先指定选题 ID"})
         return
     from upload import run_upload
+    from publish_guard import PublishBlocked
 
-    yield _sse_event("log", {"text": f"\u2b06\ufe0f 开始上传到 YouTube..."})
-    video_id = run_upload(channel, topic_id, config, schedule=schedule)
+    if dry_run:
+        yield _sse_event("log", {"text": "DRY-RUN 预演：不会调用 YouTube API"})
+    else:
+        yield _sse_event("log", {"text": "\u2b06\ufe0f 开始上传到 YouTube..."})
+    try:
+        video_id = run_upload(channel, topic_id, config, schedule=schedule,
+                              dry_run=dry_run)
+    except PublishBlocked as e:
+        yield _sse_event("error", {"type": "guard", "message": str(e)})
+        return
+    if not video_id:
+        yield _sse_event("log", {"text": "预演结束：未上传、未写状态"})
+        return
     state.mark_done("upload", extra={"video_id": video_id})
     yield _sse_event("log", {"text": f"\u2705 上传完成，Video ID: {video_id}"})
 
@@ -509,7 +558,8 @@ async def api_run_step(body: PipelineStepRequest):
         queue: asyncio.Queue = asyncio.Queue()
 
         def sync_worker():
-            for chunk in _run_step_sync(body.channel, body.step, body.topic_id, body.schedule):
+            for chunk in _run_step_sync(body.channel, body.step, body.topic_id,
+                                        body.schedule, body.dry_run):
                 loop.call_soon_threadsafe(queue.put_nowait, chunk)
             loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel
 
@@ -882,6 +932,86 @@ def api_delete_schedule(schedule_id: int):
     return {"ok": True, "id": schedule_id}
 
 
+# ═══════════════════════════════ 发布中心 · 发布闸门 / 预检 / 配额 ═══════════════════════════════
+
+@app.get("/api/publish/guard")
+def api_publish_guard(channel: Optional[str] = Query(None)):
+    """发布闸门总览：总开关、配额、到期排期、token 续期风险。"""
+    from publish_guard import get_guard_status
+    ch = channel or ""
+    if not ch:
+        try:
+            chs = _list_channels()
+            if chs:
+                ch = chs[0]["name"]
+        except Exception:
+            pass
+    return get_guard_status(ch)
+
+
+@app.put("/api/publish/guard")
+def api_set_publish_guard(body: GuardSwitchRequest):
+    """切换平台级真实发布总开关。开启需要显式 confirm=True。"""
+    from publish_guard import set_allow_real_publish, get_guard_status
+    if body.allow and not body.confirm:
+        raise HTTPException(400, "开启真实发布需要显式确认（confirm=true），并先确认频道定位与凭据")
+    set_allow_real_publish(body.allow)
+    return {"ok": True, "allow_real_publish": body.allow,
+            "notice": "已开启真实发布" if body.allow else "已关闭真实发布（能力建设期）",
+            "status": get_guard_status()}
+
+
+@app.post("/api/publish/preflight")
+def api_publish_preflight(body: PreflightRequest):
+    """上传前预检：只读本地状态，绝不调用 YouTube API。"""
+    from publish_guard import preflight
+    return preflight(body.channel, body.topic_id,
+                     scheduled_at=body.scheduled_at, schedule=body.schedule)
+
+
+@app.get("/api/publish/quota")
+def api_publish_quota():
+    """今日配额消耗与明细。"""
+    from db import get_db
+    from publish_guard import quota_status
+    return {**quota_status(), "recent": get_db().list_quota_usage(limit=20)}
+
+
+@app.post("/api/publish/executor/run")
+def api_run_publish_executor(body: ExecutorRunRequest):
+    """手动跑一轮排期检查；默认 dry_run，且总开关关闭时绝不真实上传。"""
+    from publish_executor import run_once
+    return {"ok": True, "stats": run_once(dry_run=body.dry_run,
+                                          channel_filter=body.channel)}
+
+
+@app.post("/api/publish/dry-run")
+def api_publish_dry_run(body: PreflightRequest):
+    """上传预演：走完整 run_upload 判定链但绝不调用 YouTube API、不写任何状态。"""
+    import contextlib
+    import io
+    from publish_guard import preflight
+    from upload import run_upload
+
+    pf = preflight(body.channel, body.topic_id,
+                   scheduled_at=body.scheduled_at, schedule=body.schedule)
+    log = ""
+    ok = True
+    try:
+        cfg = _load_config(body.channel)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run_upload(body.channel, body.topic_id, cfg,
+                       schedule=body.schedule or bool(body.scheduled_at),
+                       dry_run=True)
+        log = buf.getvalue()
+    except Exception as e:
+        ok = False
+        log = f"预演中断：{type(e).__name__}: {e}"
+    return {**pf, "ok": ok, "dry_run_log": log,
+            "notice": "dry-run 未调用 YouTube API，未写状态、未消耗配额"}
+
+
 # ═══════════════════════════════ 数据中心 · Analytics 汇总（S4-1） ═══════════════════════════════
 
 @app.get("/api/analytics/summary")
@@ -936,24 +1066,25 @@ def api_assets_list(channel: Optional[str] = Query(None),
                     limit: int = Query(200)):
     """扫描 channels/{ch}/ 下的产物目录，返回资产清单（只读）。"""
     channels = [channel] if channel else [c["name"] for c in _list_channels()]
+    # 图片类目录递归扫描（分镜图 / 缩略图候选均按选题分子目录存放）
+    IMAGE_EXTS = ("*.jpg", "*.jpeg", "*.png", "*.webp")
     KIND_DIRS = {
-        "scripts": ("scripts", "*.md"),
-        "images": ("images", "*.jpg"),
-        "audio": ("audio", "*.mp3"),
-        "videos": ("videos", "*.mp4"),
+        "scripts": ("scripts", ("*.md",)),
+        "images": ("images", IMAGE_EXTS),
+        "thumbnails": ("thumbnails", IMAGE_EXTS),
+        "audio": ("audio", ("*.mp3",)),
+        "videos": ("videos", ("*.mp4",)),
     }
     kinds = [kind] if kind in KIND_DIRS else list(KIND_DIRS)
     assets = []
     for ch in channels:
         ch_dir = ROOT / "channels" / ch
         for k in kinds:
-            dirname, pattern = KIND_DIRS[k]
+            dirname, patterns = KIND_DIRS[k]
             base = ch_dir / dirname
             if not base.exists():
                 continue
-            files = list(base.glob(pattern)) + (
-                list((ch_dir / "images").rglob("*.jpg")) if k == "images" else []
-            )
+            files = [f for pat in patterns for f in base.rglob(pat)]
             seen = set()
             for f in files:
                 if f in seen:
@@ -964,8 +1095,9 @@ def api_assets_list(channel: Optional[str] = Query(None),
                     size_kb = round(f.stat().st_size / 1024, 1)
                 except OSError:
                     mtime, size_kb = "", 0
+                rel = str(f.relative_to(ROOT)).replace("\\", "/")
                 assets.append({"channel": ch, "kind": k, "name": f.name,
-                               "path": str(f.relative_to(ROOT)),
+                               "path": rel, "url": "/" + rel,
                                "size_kb": size_kb, "modified_at": mtime})
     assets.sort(key=lambda a: a.get("modified_at", ""), reverse=True)
     return assets[:limit]
@@ -1095,7 +1227,21 @@ def api_get_settings():
             "token_valid": False,
             "channel_id": "",
         },
+        "publishing": {
+            "allow_real_publish": False,
+            "env_switch": "ALLOW_REAL_PUBLISH",
+            "quota_daily_limit": 10000,
+            "cost_per_upload": 1600,
+        },
     }
+
+    # 发布闸门状态（来自 .env / 配额表）
+    try:
+        from publish_guard import allow_real_publish, quota_status
+        result["publishing"]["allow_real_publish"] = allow_real_publish()
+        result["publishing"]["used_today"] = quota_status()["used_today"]
+    except Exception:
+        pass
 
     # 从第一个频道的 config.yaml 填充 TTS 配置
     if channels:

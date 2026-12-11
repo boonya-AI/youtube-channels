@@ -4,7 +4,7 @@ channel:
   language: zh-TW
   niche: science-life
   credentials_file: credentials.json
-  channel_id: ''
+  channel_id: UCsGUv6uxlIIDzslg49bYwmA
 content:
   upload_frequency: daily
   upload_time: 08:00
@@ -18,7 +18,7 @@ content:
     cta_at_end: true
     word_count_per_minute: 180
 ai:
-  model: deepseek-v4-flash    # deepseek-v4-pro(更强) / deepseek-v4-flash(快+便宜)
+  model: deepseek-v4-flash
   topics_per_batch: 30
   topic_preferences:
   - 日常現象的科學原理
@@ -34,8 +34,8 @@ ai:
   - 爭議性社會議題
   - 醫療建議
 tts:
-  provider: edge-tts          # edge-tts 免费 / elevenlabs / azure / openai
-  voice_id: zh-TW-HsiaoChenNeural   # 繁體中文女性聲音（Edge-TTS）
+  provider: edge-tts
+  voice_id: zh-TW-HsiaoChenNeural
   speed: 1
   pitch: 0
 video:
