@@ -19,6 +19,9 @@ env/
 channels/**/credentials.json
 channels/**/token.json
 
+# OAuth 流程临时 state（含 PKCE code_verifier，不提交）
+.oauth_states/
+
 # 生成的媒体文件（体积大，不提交）
 channels/**/audio/*.mp3
 channels/**/audio/*.wav

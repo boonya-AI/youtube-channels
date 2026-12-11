@@ -132,7 +132,7 @@ async function loadComponent(containerId, componentPath) {
     return;
   }
   try {
-    const response = await fetch(componentPath);
+    const response = await fetch(componentPath, {cache:'no-store'});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const html = await response.text();
     container.innerHTML = html;
@@ -182,7 +182,7 @@ async function switchSubTab(subId, btn){
   const container = $('tab-content-container');
   if(!container) return;
   try{
-    const res = await fetch('/components/'+tab.file);
+    const res = await fetch('/components/'+tab.file, {cache:'no-store'});
     if(!res.ok) throw new Error('HTTP '+res.status);
     container.innerHTML = await res.text();
     currentSubTab = subId;
@@ -193,7 +193,7 @@ async function switchSubTab(subId, btn){
       toast('页面加载失败：'+initErr.message, 'error');
     }
   }catch(err){
-    container.innerHTML = '<div style="padding:40px;text-align:center;color:var(--red)">⚠️ 加载失败: '+err.message+'</div>';
+    container.innerHTML = '<div style="padding:40px;text-align:center;color:var(--red)"> 加载失败: '+err.message+'</div>';
   }
 }
 
@@ -299,7 +299,7 @@ async function loadChannelsPage(){
   if(!wrap) return;
   if(!_allChannels.length){
     wrap.innerHTML = `<div class="glass panel empty-state" style="grid-column:1/-1">
-      <div class="big">📺</div><div>还没有频道，点右上角「新建频道」开始</div></div>`;
+      <div class="big"></div><div>还没有频道，点右上角「新建频道」开始</div></div>`;
     renderChannelAuthDetail();
     return;
   }
@@ -316,7 +316,7 @@ async function loadChannelsPage(){
     const selected = d.name === currentChannel;
     const dot = a.authorized ? 'dot-ok' : (a.token_exists ? 'dot-warn' : 'dot-off');
     const badge = a.authorized ? 's-published' : (a.token_exists ? 's-scheduled' : 's-pending');
-    const badgeText = a.authorized ? '✅ 已授权' : (a.token_exists ? '⚠️ 待绑定' : '❌ 未授权');
+    const badgeText = a.authorized ? ' 已授权' : (a.token_exists ? ' 待绑定' : ' 未授权');
     return `<div class="glass channel-card ${selected?'glass-glow':''}"
         style="${selected?'border-color:var(--primary)':''}" onclick="selectChannelPage('${d.name}')">
       <div class="channel-card-top">
@@ -354,8 +354,8 @@ async function renderChannelAuthDetail(){
   try{
     const s = await api('/youtube/status/'+currentChannel);
     el.innerHTML = `<div class="kv-grid">
-      <div class="kv-item"><div class="kv-label">凭据文件</div><div class="kv-value">${s.credentials_uploaded?'✅':'❌'}</div></div>
-      <div class="kv-item"><div class="kv-label">Token</div><div class="kv-value">${s.token_exists?(s.token_valid?'✅':'⚠️'):'❌'}</div></div>
+      <div class="kv-item"><div class="kv-label">凭据文件</div><div class="kv-value">${s.credentials_uploaded?'':''}</div></div>
+      <div class="kv-item"><div class="kv-label">Token</div><div class="kv-value">${s.token_exists?(s.token_valid?'':''):''}</div></div>
       <div class="kv-item"><div class="kv-label">频道 ID</div><div style="font-size:12px;margin-top:6px">${s.channel_id||'未绑定'}</div></div>
     </div>`;
   }catch(e){ el.textContent = '读取状态失败：'+e.message; }
@@ -728,7 +728,7 @@ function _updateStepCards(status){
     } else if(step.status === 'failed'){
       card.classList.add('step-card-failed');
       if(badge){ badge.className = 'step-badge badge-failed'; badge.textContent = '\u274c 失败'; }
-      if(btn) { btn.textContent = '🔄 重试'; }
+      if(btn) { btn.textContent = ' 重试'; }
     } else if(step.status === 'running'){
       card.classList.add('step-card-running');
       if(badge){ badge.className = 'step-badge badge-running'; badge.textContent = '\u23f3 执行中...'; }
@@ -831,7 +831,7 @@ async function loadDashboard(){
   }
   
   // 加载中状态
-  if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:14px;padding:20px;text-align:center">⏳ 加载中...</div>';
+  if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:14px;padding:20px;text-align:center"> 加载中...</div>';
   
   try{
     const [stats, config] = await Promise.all([
@@ -839,7 +839,7 @@ async function loadDashboard(){
       api('/channels/'+currentChannel+'/config')
     ]);
     // 状态卡片
-    const statusEmojis = {pending:'⏳',scripting:'📝',producing:'🎬',scheduled:'📅',published:'✅',archived:'📦'};
+    const statusEmojis = {pending:'',scripting:'',producing:'',scheduled:'',published:'',archived:''};
     const statusColors = {pending:'#F59E0B',scripting:'#6366F1',producing:'#3B82F6',scheduled:'#A855F7',published:'#22C55E',archived:'#64748B'};
     let cardsHtml = '';
     for(const [s,e] of Object.entries(statusEmojis)){
@@ -866,7 +866,7 @@ async function loadDashboard(){
         <div><span style="color:var(--text-dim)">TTS：</span>${tts.provider||'-'} / ${tts.voice_id||'-'}</div>
       </div>
       <div style="margin-top:12px">
-        <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="switchTab('settings')">⚙️ 修改配置</button>
+        <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="switchTab('settings')"> 修改配置</button>
       </div>`;
 
     // 热门选题
@@ -891,7 +891,7 @@ async function loadDashboard(){
   } catch(e){
     console.error('loadDashboard error:', e);
     toast('加载总览失败：'+e.message, 'error');
-    if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--red);padding:20px;text-align:center">❌ '+e.message+'</div>';
+    if(statsCards) statsCards.innerHTML = '<div style="grid-column:1/-1;color:var(--red);padding:20px;text-align:center"> '+e.message+'</div>';
   }
 }
 
@@ -927,7 +927,7 @@ async function loadVideosPage(){
 
   const body = $('videosBody');
   if(!body) return;
-  body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px">⏳ 加载中...</td></tr>';
+  body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px"> 加载中...</td></tr>';
   try{
     const rows = await api('/videos?'+params.toString());
     const label = $('videoCountLabel');
@@ -941,7 +941,7 @@ async function loadVideosPage(){
       const v = r.estimated_virality||0;
       const vColor = v>=8?'var(--green)':v>=6?'var(--yellow)':'var(--text-dim)';
       const file = r.has_video
-        ? '<span style="color:var(--green)">✅ 本地成片</span>'
+        ? '<span style="color:var(--green)"> 本地成片</span>'
         : '<span style="color:var(--text-dim)">—</span>';
       const views = r.video_url
         ? `<a href="${r.video_url}" target="_blank" style="color:var(--primary-light)">${(r.views||0).toLocaleString()} ↗</a>`
@@ -959,7 +959,7 @@ async function loadVideosPage(){
       </tr>`;
     }).join('');
   }catch(e){
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--red);padding:30px">❌ '+e.message+'</td></tr>';
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--red);padding:30px"> '+e.message+'</td></tr>';
     toast('加载视频失败：'+e.message,'error');
   }
 }
@@ -992,7 +992,7 @@ async function loadTopics(){
   
   const statusFilter = $('statusFilter');
   const status = statusFilter ? statusFilter.value : 'all';
-  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px">⏳ 加载中...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px"> 加载中...</td></tr>';
   
   try{
     const topics = await api('/channels/'+currentChannel+'/topics?status='+status);
@@ -1000,7 +1000,7 @@ async function loadTopics(){
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:40px">
         <div style="font-size:32px;margin-bottom:8px">📭</div>
         <div>暂无选题${status !== 'all' ? '（当前筛选：'+status+'）' : ''}</div>
-        <button class="btn btn-primary" style="margin-top:12px;font-size:13px" onclick="generateTopics()">🚀 立即生成选题</button>
+        <button class="btn btn-primary" style="margin-top:12px;font-size:13px" onclick="generateTopics()"> 立即生成选题</button>
       </td></tr>`;
       return;
     }
@@ -1018,7 +1018,7 @@ async function loadTopics(){
     }).join('');
     if(guideStep < 3) updateGuide(3);
   } catch(e){ 
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--red);padding:20px">❌ '+e.message+'</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--red);padding:20px"> '+e.message+'</td></tr>';
     toast('加载选题失败：'+e.message,'error'); 
   }
 }
@@ -1036,14 +1036,14 @@ async function generateTopics(){
   const log = $('topicLog') || $('videoLog');
   const btn = $('btnGenTopics');
 
-  if(btn){ btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
+  if(btn){ btn.disabled = true; btn.textContent = ' 生成中...'; }
   if(log){ log.style.display = 'block'; log.textContent = `🔹 开始为频道 [${currentChannel}] 生成 ${count} 个选题...\n`; }
   try{
     const result = await api('/channels/'+currentChannel+'/topics/generate', {
       method:'POST', body:JSON.stringify({count})
     });
     if(log){
-      log.textContent += `✅ 已生成 ${result.count} 个选题\n`;
+      log.textContent += ` 已生成 ${result.count} 个选题\n`;
       result.topics.forEach((t,i)=>{
         const v = t.estimated_virality||0;
         log.textContent += `  ${i+1}. [${v}/10] ${t.topic} — ${t.category||''}\n`;
@@ -1053,10 +1053,10 @@ async function generateTopics(){
     updateGuide(3);
     if(currentSubTab==='topics') loadTopics(); else loadVideosPage();
   } catch(e){
-    if(log) log.textContent += `❌ ${e.message}\n`;
+    if(log) log.textContent += ` ${e.message}\n`;
     toast(e.message,'error');
   }
-  if(btn){ btn.disabled = false; btn.textContent = '🚀 生成选题'; }
+  if(btn){ btn.disabled = false; btn.textContent = ' 生成选题'; }
 }
 
 async function showTopicDetail(){
@@ -1076,9 +1076,9 @@ async function showTopicDetail(){
         <div><span style="color:var(--text-dim)">播放量：</span>${(t.views||0).toLocaleString()}</div>
       </div>
       <div style="margin-top:12px"><span style="color:var(--text-dim)">🎯 钩子开头</span><div style="margin-top:4px;font-style:italic">${t.hook||'-'}</div></div>
-      <div style="margin-top:8px"><span style="color:var(--text-dim)">🔑 关键词：</span>${(t.keywords||[]).join(', ')||'-'}</div>
-      <div style="margin-top:8px"><span style="color:var(--text-dim)">📝 要点：</span><ul style="margin-top:4px;padding-left:16px">${(t.key_points||[]).map(p=>'<li>'+p+'</li>').join('')}</ul></div>`;
-  } catch(e){ $('topicDetail').innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`; }
+      <div style="margin-top:8px"><span style="color:var(--text-dim)"> 关键词：</span>${(t.keywords||[]).join(', ')||'-'}</div>
+      <div style="margin-top:8px"><span style="color:var(--text-dim)"> 要点：</span><ul style="margin-top:4px;padding-left:16px">${(t.key_points||[]).map(p=>'<li>'+p+'</li>').join('')}</ul></div>`;
+  } catch(e){ $('topicDetail').innerHTML = `<span style="color:var(--red)"> ${e.message}</span>`; }
 }
 
 async function changeTopicStatus(){
@@ -1089,11 +1089,11 @@ async function changeTopicStatus(){
     await api('/channels/'+currentChannel+'/topics/'+tid, {
       method:'PATCH', body:JSON.stringify({status})
     });
-    $('changeResult').innerHTML = '<span style="color:var(--green)">✅ 状态已更新</span>';
+    $('changeResult').innerHTML = '<span style="color:var(--green)"> 状态已更新</span>';
     toast('选题 '+tid+' 状态已更新为 '+status,'success');
     if(currentSubTab==='topics') loadTopics(); else loadVideosPage();
   } catch(e){
-    $('changeResult').innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`;
+    $('changeResult').innerHTML = `<span style="color:var(--red)"> ${e.message}</span>`;
     toast(e.message,'error');
   }
 }
@@ -1179,7 +1179,7 @@ function startSSE(url, body){
               }
             } else if(eventType==='done'){
               if(data.success){
-                toast('步骤执行完成 ✓','success');
+                toast('步骤执行完成 ','success');
                 if(currentStepNum){
                   const card = document.querySelector(`.step-card[data-step="${currentStepNum}"]`);
                   if(card){ card.classList.remove('active-step'); card.classList.add('done-step'); }
@@ -1230,7 +1230,7 @@ function runFullPipeline(){
   const channel = $('pipelineChannel').value;
   if(!channel){ toast('请先选择频道','warning'); return; }
   highlightStep('topics');
-  appendLog('🚀 开始全流程执行');
+  appendLog(' 开始全流程执行');
   startSSE('/api/pipeline/full', {
     channel,
     topic_id: $('pipelineTopicId').value.trim().padStart(3,'0'),
@@ -1335,12 +1335,12 @@ let _videoData = null;
 async function loadVideos(){
   if(!currentChannel){ toast('请先选择频道','error'); return; }
   const grid = $('videoGrid');
-  if(grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px">⏳ 加载中...</div>';
+  if(grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:40px"> 加载中...</div>';
   try{
     _videoData = await api(`/channels/${encodeURIComponent(currentChannel)}/videos`);
     renderVideos();
   }catch(e){
-    if(grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:40px">⚠️ 加载失败：${e.message}</div>`;
+    if(grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:40px"> 加载失败：${e.message}</div>`;
     toast('加载视频列表失败：'+e.message,'error');
   }
 }
@@ -1372,7 +1372,7 @@ function renderVideos(){
   else if(filter==='published') videos = videos.filter(v=>v.status==='published');
 
   if(videos.length===0){
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px">📭 暂无视频。先在「流水线」生成视频，或生成缩略图。</div>';
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:40px">📭 暂无视频。先在「流水线」生成视频，或生成缩略图。</div>';
     return;
   }
 
@@ -1380,10 +1380,10 @@ function renderVideos(){
     const statusColor = v.status==='published'?'var(--green)':v.pending?'var(--yellow)':'var(--cyan)';
     const statusLabel = v.pending?'待生产':v.status;
     const thumb = v.thumbnail_url
-      ? `<img src="${v.thumbnail_url}" alt="封面" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML='<div style=\\'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)\\'>🖼️ 无封面</div>'">`
-      : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)">🖼️ 暂无缩略图</div>';
+      ? `<img src="${v.thumbnail_url}" alt="封面" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML='<div style=\\'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-dim)\\'>🖼️ 无封面</div>'">`
+      : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-dim)">🖼️ 暂无缩略图</div>';
     const qualityBadge = v.quality
-      ? `<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}22;color:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}">质量 ${v.quality.verdict==='pass'?'✓':'✗'} ${v.quality.score||''}</span>`
+      ? `<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}22;color:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}">质量 ${v.quality.verdict==='pass'?'':'✗'} ${v.quality.score||''}</span>`
       : '';
     return `
       <div class="video-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
@@ -1394,7 +1394,7 @@ function renderVideos(){
         </div>
         <div style="padding:12px">
           <div style="font-weight:600;font-size:13px;margin-bottom:6px;line-height:1.4;min-height:36px" title="${v.title||''}">${v.title||v.topic_id}</div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-bottom:10px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--text-dim);margin-bottom:10px">
             <span>ID ${v.topic_id}</span>
             ${v.size_mb?`<span>${v.size_mb} MB</span>`:''}
             ${v.views?`<span>▶ ${v.views.toLocaleString()}</span>`:''}
@@ -1439,12 +1439,12 @@ async function openThumbModal(topicId, title){
   const modal = $('thumbModal');
   if(!modal) return;
   $('thumbModalTitle').textContent = title||topicId;
-  $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:20px">⏳ 加载封面方案...</div>';
+  $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:20px"> 加载封面方案...</div>';
   modal.style.display = 'flex';
   try{
     const data = await api(`/channels/${encodeURIComponent(currentChannel)}/videos/${encodeURIComponent(topicId)}/thumbnail-options`);
     if(!data.options || data.options.length===0){
-      $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:30px">📭 暂无缩略图方案。请先在「流水线」生成缩略图。</div>';
+      $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:30px">📭 暂无缩略图方案。请先在「流水线」生成缩略图。</div>';
       return;
     }
     $('thumbOptions').innerHTML = data.options.map(o=>{
@@ -1453,13 +1453,13 @@ async function openThumbModal(topicId, title){
       return `<div style="border:2px solid ${isSelected?'var(--accent)':'var(--border)'};border-radius:10px;overflow:hidden;cursor:pointer" onclick="selectThumb('${topicId}',${o.id})">
         <img src="${o.url}" alt="${o.name}" style="width:100%;aspect-ratio:16/9;object-fit:cover">
         <div style="padding:10px">
-          <div style="font-weight:600;font-size:13px;margin-bottom:4px">${o.name} ${isSelected?'✅':''}</div>
-          <div style="font-size:11px;color:var(--text-muted)">${o.angle||''} · 可读性 ${read.score||'--'}</div>
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px">${o.name} ${isSelected?'':''}</div>
+          <div style="font-size:11px;color:var(--text-dim)">${o.angle||''} · 可读性 ${read.score||'--'}</div>
         </div>
       </div>`;
     }).join('');
   }catch(e){
-    $('thumbOptions').innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:20px">⚠️ ${e.message}</div>`;
+    $('thumbOptions').innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:20px"> ${e.message}</div>`;
   }
 }
 
@@ -1503,7 +1503,7 @@ async function saveSettings(section){
   const btn = event.target;
   btn.disabled = true;
   const origText = btn.textContent;
-  btn.textContent = '⏳ 保存中...';
+  btn.textContent = ' 保存中...';
 
   let data = {};
 
@@ -1544,7 +1544,7 @@ async function saveSettings(section){
       method:'PUT',
       body:JSON.stringify({section, data})
     });
-    toast('配置已保存 ✓','success');
+    toast('配置已保存 ','success');
     // 刷新显示（重新加载以获取脱敏后的值）
     await loadSettings();
   } catch(e){
@@ -1570,7 +1570,7 @@ async function uploadCredentials(){
       method:'POST',
       body:JSON.stringify({content})
     });
-    toast('credentials.json 已上传 ✓','success');
+    toast('credentials.json 已上传 ','success');
     input.value = '';
     loadYoutubeStatus();
   } catch(e){
@@ -1582,9 +1582,13 @@ async function startYoutubeAuth(){
   if(!currentChannel){ toast('请先选择频道','warning'); return; }
   try{
     const result = await api('/youtube/auth/'+currentChannel);
-    // 在新窗口中打开授权页面
+    // 在新窗口中打开授权页面；若被浏览器拦截，退回当前页跳转
     const authWindow = window.open(result.auth_url, 'youtube-auth', 'width=600,height=700');
-    // 轮询检查授权状态
+    if(!authWindow){
+      toast('弹窗被拦截，正在当前页打开授权页','warning');
+      window.location.href = result.auth_url;
+      return;
+    }
     toast('已打开授权页面，请在弹出窗口中完成授权','success');
     pollYoutubeAuth();
   } catch(e){
@@ -1605,7 +1609,7 @@ async function pollYoutubeAuth(){
       const status = await api('/youtube/status/'+currentChannel);
       if(status.token_valid){
         clearInterval(interval);
-        toast('YouTube 频道授权成功！ ✓','success');
+        toast('YouTube 频道授权成功','success');
         loadYoutubeStatus();
       }
     }catch(e){}
@@ -1614,40 +1618,49 @@ async function pollYoutubeAuth(){
 
 async function loadYoutubeStatus(){
   if(!currentChannel) return;
-  const statusEl = $('youtubeAuthStatus');
+  // 兼容频道详情页（detailAuthStatus）与旧设置页（youtubeAuthStatus）两种状态容器
+  const statusEl = $('detailAuthStatus') || $('youtubeAuthStatus');
   const btnAuth = $('btnYoutubeAuth');
   const channelInfo = $('youtubeChannelInfo');
 
-  if(!statusEl) return;
+  // 即使状态容器不存在，也要同步授权按钮的可用状态，避免按钮一直 disabled
+  if(!statusEl){
+    try{
+      const s = await api('/youtube/status/'+currentChannel);
+      if(btnAuth) btnAuth.disabled = !s.credentials_uploaded;
+    }catch(e){}
+    return;
+  }
 
   try{
     const status = await api('/youtube/status/'+currentChannel);
+    const line = (cls, text) => `<div style="padding:3px 0"><span class="dot ${cls}"></span>${text}</div>`;
     let html = '';
     if(status.credentials_uploaded){
-      html += '<div style="color:var(--green)">✅ credentials.json 已上传</div>';
+      html += line('dot-ok', 'credentials.json 已上传');
     } else {
-      html += '<div style="color:var(--red)">❌ 未上传 credentials.json</div>';
+      html += line('dot-off', '未上传 credentials.json');
     }
 
     if(status.token_valid){
-      html += '<div style="color:var(--green)">✅ OAuth2 授权有效</div>';
+      html += line('dot-ok', 'OAuth2 授权有效');
       if(status.channel_id){
         html += `<div style="margin-top:4px;color:var(--text-dim)">频道 ID: ${status.channel_id}</div>`;
         if(channelInfo){
           channelInfo.style.display = 'block';
-          channelInfo.innerHTML = `<strong style="color:var(--green)">✅ 已授权</strong> — 频道 ID: ${status.channel_id}`;
+          channelInfo.innerHTML = `<span class="dot dot-ok"></span><strong>已授权</strong> — 频道 ID: ${status.channel_id}`;
         }
       }
     } else if(status.token_exists && status.token_expired){
-      html += '<div style="color:var(--yellow)">⚠️ Token 已过期，请重新授权</div>';
+      html += line('dot-warn', 'Token 已过期，请重新授权');
     } else {
-      html += '<div style="color:var(--text-dim)">⏳ 尚未授权，请先上传凭据后点击授权按钮</div>';
+      html += line('dot-warn', '尚未授权，请先上传凭据后点击授权按钮');
     }
 
     statusEl.innerHTML = html;
     if(btnAuth) btnAuth.disabled = !status.credentials_uploaded;
   }catch(e){
-    statusEl.innerHTML = '<div style="color:var(--red)">❌ 获取状态失败</div>';
+    statusEl.innerHTML = '<div><span class="dot dot-off"></span>获取状态失败</div>';
   }
 }
 
@@ -1707,7 +1720,7 @@ async function doParseSubtitle(){
     document.getElementById('subtitleChars').textContent = data.char_count.toLocaleString();
     document.getElementById('subtitleOutput').value = data.text;
     if(resultCard) resultCard.style.display = 'block';
-    toast('提取完成 ✓');
+    toast('提取完成 ');
   } catch(e){
     toast('解析失败：'+e.message, 'error');
   }
@@ -1717,7 +1730,7 @@ async function doParseSubtitle(){
 function subtitleCopyText(){
   const txt = document.getElementById('subtitleOutput');
   if(!txt || !txt.value){ toast('没有内容可复制','warning'); return; }
-  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ✓')).catch(()=>toast('复制失败','error'));
+  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ')).catch(()=>toast('复制失败','error'));
 }
 function subtitleDownloadText(){
   const txt = document.getElementById('subtitleOutput');
@@ -1787,7 +1800,7 @@ function transcribeEngineChanged(){
       tip.style.background = 'rgba(99,102,241,0.08)';
       tip.style.border = '1px solid rgba(99,102,241,0.25)';
       tip.style.color = 'var(--primary-light)';
-      tip.innerHTML = '☁️ <strong>OpenAI API 模式</strong>：调用 OpenAI Whisper API，质量高、速度快，但按用量计费（约 $0.006/分钟）。最大文件 25MB，需要在 ⚙️ 设置 → AI 大模型 中配置 OpenAI API Key。';
+      tip.innerHTML = '☁️ <strong>OpenAI API 模式</strong>：调用 OpenAI Whisper API，质量高、速度快，但按用量计费（约 $0.006/分钟）。最大文件 25MB，需要在  设置 → AI 大模型 中配置 OpenAI API Key。';
     }
   }
 }
@@ -1885,7 +1898,7 @@ async function doTranscribe(){
     document.getElementById('transcribeChars').textContent = (data.char_count||0).toLocaleString();
     document.getElementById('transcribeOutput').value = data.text;
     if(resultCard) resultCard.style.display = 'block';
-    toast('转录完成 ✓');
+    toast('转录完成 ');
   } catch(e){
     toast('转录失败：'+e.message, 'error');
   }
@@ -1898,7 +1911,7 @@ async function doTranscribe(){
 function transcribeCopyText(){
   const txt = document.getElementById('transcribeOutput');
   if(!txt || !txt.value){ toast('没有内容可复制','warning'); return; }
-  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ✓')).catch(()=>toast('复制失败','error'));
+  navigator.clipboard.writeText(txt.value).then(()=>toast('已复制到剪贴板 ')).catch(()=>toast('复制失败','error'));
 }
 function transcribeDownloadText(){
   const txt = document.getElementById('transcribeOutput');
@@ -1993,7 +2006,7 @@ function ttsEngineChanged(){
       tip.style.background = 'rgba(99,102,241,0.08)';
       tip.style.border = '1px solid rgba(99,102,241,0.25)';
       tip.style.color = 'var(--primary-light)';
-      tip.innerHTML = '💰 <strong>OpenAI TTS</strong>：高品质，支持 6 种音色，按字符计费（约 $15/百万字）。需要在 ⚙️ 设置 → AI 大模型 中配置 OpenAI API Key。';
+      tip.innerHTML = '💰 <strong>OpenAI TTS</strong>：高品质，支持 6 种音色，按字符计费（约 $15/百万字）。需要在  设置 → AI 大模型 中配置 OpenAI API Key。';
     }
   }
 }
@@ -2028,7 +2041,7 @@ async function ttsPasteText(){
   try{
     const text = await navigator.clipboard.readText();
     const input = document.getElementById('ttsInput');
-    if(input){ input.value = text; ttsUpdateCharCount(); toast('已粘贴 ✓'); }
+    if(input){ input.value = text; ttsUpdateCharCount(); toast('已粘贴 '); }
   } catch(e){
     toast('无法访问剪贴板，请手动粘贴', 'warning');
   }
@@ -2109,7 +2122,7 @@ async function doTtsSynthesize(){
     }
 
     if(resultCard) resultCard.style.display = 'block';
-    toast('合成完成 ✓');
+    toast('合成完成 ');
   } catch(e){
     toast('合成失败：'+e.message, 'error');
   }
@@ -2146,7 +2159,7 @@ function initImageTab(){
           const extra = data.openai.is_custom_endpoint ? ' (自定义端点)' : '';
           statusEl.innerHTML = '<span style="padding:6px 12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);border-radius:8px;color:var(--green)">🤖 OpenAI Images 已配置' + extra + '</span>';
         } else {
-          statusEl.innerHTML = '<span style="padding:6px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171">❌ 未配置 OPENAI_API_KEY，请在 ⚙️ 设置中填写</span>';
+          statusEl.innerHTML = '<span style="padding:6px 12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#f87171"> 未配置 OPENAI_API_KEY，请在  设置中填写</span>';
         }
       }
 
@@ -2256,7 +2269,7 @@ async function doImageGenerate(){
   if(progress) progress.style.display = 'block';
   if(resultArea) resultArea.style.display = 'none';
   if(placeholder) placeholder.style.display = 'none';
-  if(btn){ btn.disabled = true; btn.style.opacity = '0.6'; btn.textContent = '⏳ 生成中...'; }
+  if(btn){ btn.disabled = true; btn.style.opacity = '0.6'; btn.textContent = ' 生成中...'; }
 
   const formData = new FormData();
   formData.append('prompt', prompt);
@@ -2306,13 +2319,13 @@ async function doImageGenerate(){
     }
 
     if(resultArea) resultArea.style.display = 'block';
-    toast('生成完成 ✓');
+    toast('生成完成 ');
   } catch(e){
     toast('生成失败：' + e.message, 'error');
   }
 
   if(progress) progress.style.display = 'none';
-  if(btn){ btn.disabled = false; btn.style.opacity = '1'; btn.textContent = '🎨 开始生成'; }
+  if(btn){ btn.disabled = false; btn.style.opacity = '1'; btn.textContent = ' 开始生成'; }
 }
 
 function imgDownloadImage(index){
@@ -2404,7 +2417,7 @@ async function doStoryboard(){
       const data = await resp.json();
       _sbPreviewScenes = data.scenes;
     } catch(e){
-      showToast('❌ ' + e.message);
+      showToast(' ' + e.message);
       if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
       return;
     }
@@ -2443,7 +2456,7 @@ function showSbConfirmModal(scenes){
     <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:560px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.5)">
       <!-- 头部 -->
       <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border);flex-shrink:0">
-        <div style="font-size:16px;font-weight:700;margin-bottom:6px">🎬 场景预览</div>
+        <div style="font-size:16px;font-weight:700;margin-bottom:6px"> 场景预览</div>
         <div style="font-size:13px;color:var(--text-dim)">AI 分析文章后识别出 <span id="sbModalTotal" style="color:var(--primary);font-weight:700">${total}</span> 个画面场景，将逐一生成对应配图</div>
       </div>
       <!-- 场景列表 -->
@@ -2531,7 +2544,7 @@ async function _startStoryboardGeneration(maxScenes){
   if(placeholder) placeholder.style.display = 'none';
   if(summary)     summary.style.display = 'none';
   if(progress)    progress.style.display = '';
-  sbSetProgress(0, 0, '🎨 准备生成图片...');
+  sbSetProgress(0, 0, ' 准备生成图片...');
 
   // 使用缓存的场景数据（如 maxScenes 小于总数则截断）
   const scenesToUse = maxScenes >= (_sbPreviewScenes || []).length
@@ -2539,7 +2552,7 @@ async function _startStoryboardGeneration(maxScenes){
     : _sbPreviewScenes.slice(0, maxScenes).map((s, i) => ({ ...s, index: i + 1 }));
 
   const btn = document.getElementById('sbGenBtn');
-  if(btn){ btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
+  if(btn){ btn.disabled = true; btn.textContent = ' 生成中...'; }
 
   // 关闭旧 SSE
   if(_sbEventSource){ _sbEventSource.close(); _sbEventSource = null; }
@@ -2557,7 +2570,7 @@ async function _startStoryboardGeneration(maxScenes){
     }
     reader = resp.body.getReader();
   } catch(e){
-    sbSetProgress(0, 0, '❌ ' + e.message);
+    sbSetProgress(0, 0, ' ' + e.message);
     if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
     return;
   }
@@ -2577,27 +2590,27 @@ async function _startStoryboardGeneration(maxScenes){
 
     } else if(msg.type === 'scenes'){
       _sbTotal = msg.total;
-      sbSetProgress(0, _sbTotal, `✅ 共 ${_sbTotal} 个场景，开始生成图片...`);
+      sbSetProgress(0, _sbTotal, ` 共 ${_sbTotal} 个场景，开始生成图片...`);
       msg.scenes.forEach(s => sbRenderCard(s, null, 'loading'));
 
     } else if(msg.type === 'generating'){
       _sbTotal = msg.total;
-      sbSetProgress(msg.current - 1, _sbTotal, `🎨 正在生成场景 ${msg.current}/${_sbTotal}：${msg.scene}`);
+      sbSetProgress(msg.current - 1, _sbTotal, ` 正在生成场景 ${msg.current}/${_sbTotal}：${msg.scene}`);
 
     } else if(msg.type === 'done'){
       _sbDone++;
       _sbTotal = msg.total;
       _sbScenes.push(msg);
-      sbSetProgress(msg.current, _sbTotal, `✅ 场景 ${msg.current}/${_sbTotal} 完成`);
+      sbSetProgress(msg.current, _sbTotal, ` 场景 ${msg.current}/${_sbTotal} 完成`);
       sbUpdateCard(msg.index, msg.image, null);
 
     } else if(msg.type === 'img_error'){
       _sbDone++;
       sbUpdateCard(msg.index, null, msg.error);
-      sbSetProgress(msg.current, _sbTotal, `⚠️ 场景 ${msg.current} 生成失败，继续...`);
+      sbSetProgress(msg.current, _sbTotal, ` 场景 ${msg.current} 生成失败，继续...`);
 
     } else if(msg.type === 'error'){
-      sbSetProgress(0, 0, '❌ ' + msg.message);
+      sbSetProgress(0, 0, ' ' + msg.message);
       if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
 
     } else if(msg.type === 'complete'){
@@ -2625,7 +2638,7 @@ async function _startStoryboardGeneration(maxScenes){
     }
     if(buffer.trim()) processLine(buffer.trim());
   } catch(e){
-    sbSetProgress(0, 0, '❌ 连接中断：' + e.message);
+    sbSetProgress(0, 0, ' 连接中断：' + e.message);
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = '📖 开始分镜生成'; }
   }
@@ -2654,7 +2667,7 @@ function sbRenderCard(scene, imgData, state){
     </div>
     <div class="sb-card-body">
       <div class="sb-text-col">
-        <div class="excerpt-label">📝 原文摘录</div>
+        <div class="excerpt-label"> 原文摘录</div>
         <div>${escHtml(scene.excerpt || '')}</div>
       </div>
       <div class="sb-img-col" id="sb-img-col-${idx}">
@@ -2671,7 +2684,7 @@ function sbUpdateCard(idx, imgData, error){
   const col = document.getElementById('sb-img-col-' + idx);
   if(!col) return;
   if(error){
-    col.innerHTML = `<div class="sb-img-error">⚠️ 生成失败<br><small>${escHtml(error)}</small></div>`;
+    col.innerHTML = `<div class="sb-img-error"> 生成失败<br><small>${escHtml(error)}</small></div>`;
     return;
   }
   if(!imgData) return;
@@ -2694,7 +2707,7 @@ function sbUpdateCard(idx, imgData, error){
         </a>
         <button onclick="window.open('${src}','_blank')"
           style="flex:1;padding:5px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;cursor:pointer">
-          🔍 查看原图
+           查看原图
         </button>
       </div>
       ${revisedHtml}
@@ -2748,7 +2761,7 @@ function sbExportHTML(){
   a.download = '分镜报告_' + Date.now() + '.html';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
-  showToast('✅ 分镜报告已导出');
+  showToast(' 分镜报告已导出');
 }
 
 function escHtml(str){
@@ -2772,7 +2785,7 @@ async function loadStoryboard(){
   try{
     const data = await api(`/channels/${channel}/topics/${topicId}/storyboard`);
     if(!data.shots || !data.shots.length){
-      if(emptyEl) emptyEl.innerHTML = '⚠️ 该选题暂无分镜数据，请先执行「脚本」步骤';
+      if(emptyEl) emptyEl.innerHTML = ' 该选题暂无分镜数据，请先执行「脚本」步骤';
       return;
     }
     if(metaEl){
@@ -2784,7 +2797,7 @@ async function loadStoryboard(){
     if(emptyEl) emptyEl.style.display = 'none';
     if(gridEl)  gridEl.style.display  = 'block';
   } catch(e){
-    if(emptyEl) emptyEl.innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`;
+    if(emptyEl) emptyEl.innerHTML = `<span style="color:var(--red)"> ${e.message}</span>`;
     toast('加载分镜失败：'+e.message,'error');
   }
 }
@@ -2819,11 +2832,11 @@ function renderStoryboardCards(shots, channel, topicId){
           <span class="shot-index">${idx}</span>${escHtml(label)}
         </div>
         <div class="shot-narration">${narr}</div>
-        <div class="shot-visual" title="${vis}">🎨 ${vis}</div>
+        <div class="shot-visual" title="${vis}"> ${vis}</div>
       </div>
       <div class="shot-footer">
-        <span class="shot-badge ${hasImg ? 'ok' : 'miss'}">${hasImg ? '✓ 图片' : '✗ 图片'}</span>
-        <span class="shot-badge ${hasAud ? 'ok' : 'miss'}">${hasAud ? '✓ 音频' : '✗ 音频'}</span>
+        <span class="shot-badge ${hasImg ? 'ok' : 'miss'}">${hasImg ? ' 图片' : '✗ 图片'}</span>
+        <span class="shot-badge ${hasAud ? 'ok' : 'miss'}">${hasAud ? ' 音频' : '✗ 音频'}</span>
         ${hasAud
           ? `<button class="shot-audio-btn" id="shot-audio-btn-${idx}"
                      onclick="playShotAudio('${shot.audio_url}',${idx})">▶ 试听</button>`
@@ -2835,7 +2848,7 @@ function renderStoryboardCards(shots, channel, topicId){
 
 async function regenShotImage(channel, topicId, shotIndex, btn){
   const originalText = btn ? btn.textContent : '';
-  if(btn){ btn.textContent = '⏳ 生成中...'; btn.disabled = true; }
+  if(btn){ btn.textContent = ' 生成中...'; btn.disabled = true; }
   try{
     const res = await fetch(`/api/channels/${channel}/topics/${topicId}/storyboard/regenerate-image/${shotIndex}`,{
       method:'POST', headers:{'Content-Type':'application/json'}
@@ -2844,7 +2857,7 @@ async function regenShotImage(channel, topicId, shotIndex, btn){
       const err = await res.json().catch(()=>({detail:res.statusText}));
       throw new Error(err.detail||'生成失败');
     }
-    toast(`分镜 ${shotIndex} 图片重生成成功 ✓`,'success');
+    toast(`分镜 ${shotIndex} 图片重生成成功 `,'success');
     loadStoryboard();
   } catch(e){
     toast(`重生成失败：${e.message}`,'error');
@@ -2904,12 +2917,12 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (loader) {
       loader.innerHTML =
         '<div style="text-align:center">' +
-        '<div style="font-size:48px;margin-bottom:16px">⚠️</div>' +
+        '<div style="font-size:48px;margin-bottom:16px"></div>' +
         '<div style="color:var(--red);font-size:16px;font-weight:600;margin-bottom:8px">初始化失败</div>' +
         '<div style="color:var(--text-dim);font-size:13px;max-width:360px;margin-bottom:16px">' + (err.message||'未知错误') + '</div>' +
         '<div style="color:var(--text-dim);font-size:12px;margin-bottom:16px">请确认后端已启动：<br>' +
         '<code style="background:var(--card);padding:2px 8px;border-radius:4px">python -m uvicorn web.api:app --port 7860</code></div>' +
-        '<button class="btn btn-primary" onclick="location.reload()">🔄 重试</button>' +
+        '<button class="btn btn-primary" onclick="location.reload()"> 重试</button>' +
         '</div>';
     }
     console.error('App init failed:', err);

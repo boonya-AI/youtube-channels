@@ -7,7 +7,7 @@
     </div>
     <div class="module-actions">
       <button class="btn btn-secondary" onclick="switchSubTab('list')">← 返回频道列表</button>
-      <button class="btn btn-secondary" onclick="loadChannelDetail()">🔄 刷新</button>
+      <button class="btn btn-secondary" onclick="loadChannelDetail()">刷新</button>
     </div>
   </div>
 
@@ -35,12 +35,12 @@
           在 <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a> 创建 OAuth 客户端（桌面应用程序）→ 下载 JSON → 粘贴全部内容。
         </div>
         <textarea id="detailCredentialsJson" rows="5" placeholder='{"installed":{"client_id":"...","client_secret":"..."}}'></textarea>
-        <button class="btn btn-secondary" style="margin-top:8px" onclick="uploadCredentials()">📤 上传凭据</button>
+        <button class="btn btn-secondary" style="margin-top:8px" onclick="uploadCredentials()">上传凭据</button>
       </div>
       <div class="form-group">
         <label>发起授权</label>
         <div class="form-hint" style="margin-bottom:8px">凭据上传后，点此在浏览器完成 Google 账号授权，token 自动生成。</div>
-        <button class="btn btn-success" id="btnYoutubeAuth" onclick="startYoutubeAuth()" disabled>🔑 授权 YouTube 频道</button>
+        <button class="btn btn-success" id="btnYoutubeAuth" onclick="startYoutubeAuth()" disabled>授权 YouTube 频道</button>
       </div>
       <div id="youtubeChannelInfo" style="display:none;padding:12px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);border-radius:8px;margin-top:12px"></div>
     </div>
