@@ -20,27 +20,32 @@
             <div class="form-group">
               <label>模型提供商</label>
               <select id="llmProvider" onchange="onLLMProviderChange()">
-                <option value="anthropic">Anthropic (Claude)</option>
-                <option value="openai">OpenAI (GPT)</option>
+                <option value="anthropic">Anthropic (Claude 协议)</option>
+                <option value="openai">OpenAI (GPT / Codex 协议)</option>
+                <option value="custom">自定义兼容端点 (OpenAI 协议)</option>
                 <option value="deepseek">DeepSeek</option>
                 <option value="google">Google (Gemini)</option>
                 <option value="siliconflow">硅基流动 SiliconFlow</option>
               </select>
-              <div class="form-hint" id="llmProviderHint">选择你使用的 AI 模型提供商，不同提供商需要不同的 API Key</div>
+              <div class="form-hint" id="llmProviderHint">选择你使用的 AI 模型提供商，不同提供商需要不同的 API Key。第三方网关请按其对标协议选择（Claude 协议选 Anthropic，Codex/OpenAI 协议选 OpenAI 或自定义）。</div>
             </div>
 
             <div class="form-group" id="llmAnthropicGroup">
               <label>Anthropic API Key</label>
               <input type="text" id="llmAnthropicKey" placeholder="sk-ant-api03-...">
               <div class="form-hint">从 <a href="https://console.anthropic.com/" target="_blank">console.anthropic.com</a> 获取</div>
+              <label style="margin-top:10px">API 地址 <span class="form-optional">（可选，Claude 协议兼容端点）</span></label>
+              <input type="text" id="llmAnthropicBaseUrl" placeholder="https://api.anthropic.com">
+              <div class="form-hint">留空用官方地址。填第三方网关可接入 Claude 协议兼容厂商（如 https://your-gateway.com/v1）</div>
             </div>
 
             <div class="form-group" id="llmOpenAIGroup">
               <label>OpenAI API Key</label>
               <input type="text" id="llmOpenAIKey" placeholder="sk-...">
               <div class="form-hint">从 <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a> 获取</div>
-              <label style="margin-top:10px">OpenAI Base URL <span class="form-optional">（可选，用于代理/兼容接口）</span></label>
+              <label style="margin-top:10px">API 地址 <span class="form-optional">（可选，OpenAI/Codex 协议兼容端点）</span></label>
               <input type="text" id="llmOpenAIBaseUrl" placeholder="https://api.openai.com/v1">
+              <div class="form-hint">留空用官方地址。填第三方网关可接入任何 OpenAI / Codex 协议兼容厂商（含兼容该协议的 Claude 等模型）</div>
             </div>
 
             <div class="form-group" id="llmDeepSeekGroup">
@@ -55,6 +60,9 @@
               <label>Google API Key</label>
               <input type="text" id="llmGoogleKey" placeholder="AIza...">
               <div class="form-hint">从 <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a> 获取</div>
+              <label style="margin-top:10px">API 地址 <span class="form-optional">（可选，Gemini 协议兼容端点）</span></label>
+              <input type="text" id="llmGoogleBaseUrl" placeholder="generativelanguage.googleapis.com">
+              <div class="form-hint">留空用官方地址。第三方兼容服务填域名（不带 https://）</div>
             </div>
 
             <div class="form-group" id="llmSiliconFlowGroup">

@@ -1,0 +1,34 @@
+{
+  "channel": "science-life",
+  "topic_id": "001",
+  "checked_at": "2026-12-11T11:50:10.982204",
+  "video_check": {
+    "path": "E:\\AI\\python\\youtube-channels\\channels\\science-life\\videos\\001.mp4",
+    "exists": false,
+    "checks": [
+      {
+        "name": "视频文件存在",
+        "pass": false,
+        "detail": "文件不存在"
+      }
+    ],
+    "blocked": [
+      "视频文件不存在"
+    ]
+  },
+  "fact_check": {},
+  "scores": {},
+  "compliance_issues": [],
+  "blocked_reasons": [
+    "视频文件不存在",
+    "AI 评估失败: 'ANTHROPIC_API_KEY 未配置，请在设置中填入'",
+    "综合评分 0 低于 60",
+    "人工审核未通过"
+  ],
+  "human_approved": false,
+  "verdict": "blocked",
+  "weighted_score": 0,
+  "report_path": "E:\\AI\\python\\youtube-channels\\channels\\science-life\\quality\\001_quality_report.json",
+  "human_note": "重置",
+  "reviewed_at": "2026-12-11T11:51:00.908414"
+}

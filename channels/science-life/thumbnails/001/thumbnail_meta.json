@@ -1,0 +1,58 @@
+{
+  "channel": "science-life",
+  "topic_id": "001",
+  "title": "為什麼睡覺時會突然抖一下",
+  "generated_at": "2026-12-11T11:51:44.963731",
+  "options": [
+    {
+      "id": 1,
+      "name": "醒目红黄",
+      "angle": "震撼反问",
+      "file": "option_1.jpg",
+      "readability": {
+        "pass": false,
+        "score": 66,
+        "text_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": [
+          "标题偏小，移动端不易辨认"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "深邃科技蓝",
+      "angle": "科学揭秘",
+      "file": "option_2.jpg",
+      "readability": {
+        "pass": false,
+        "score": 66,
+        "text_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": [
+          "标题偏小，移动端不易辨认"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "清新青绿",
+      "angle": "冷知识",
+      "file": "option_3.jpg",
+      "readability": {
+        "pass": false,
+        "score": 66,
+        "text_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": [
+          "标题偏小，移动端不易辨认"
+        ]
+      }
+    }
+  ],
+  "selected": 2,
+  "selected_at": "2026-12-11T11:51:46.826438"
+}

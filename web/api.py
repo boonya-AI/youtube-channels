@@ -472,6 +472,185 @@ def api_channel_stats(channel: str):
     return get_db().get_topic_stats(channel)
 
 
+# ═══════════════════════════════ 视频管理 API ═══════════════════════════════
+
+def _video_thumbnail_url(channel: str, topic_id: str) -> str:
+    """
+    确定视频的缩略图 URL（供前端 <img> 使用）。
+    优先级：Thumbnail Generator 选中封面 > 候选封面 > compose 截帧封面。
+    """
+    ch_dir = ROOT / "channels" / channel
+    # 1) 独立缩略图模块选中的封面
+    meta_path = ch_dir / "thumbnails" / topic_id / "thumbnail_meta.json"
+    if meta_path.exists():
+        try:
+            import json as _json
+            meta = _json.loads(meta_path.read_text(encoding="utf-8"))
+            selected = meta.get("selected")
+            if selected:
+                for o in meta.get("options", []):
+                    if o.get("id") == selected:
+                        return f"/channels/{channel}/thumbnails/{topic_id}/{o['file']}"
+            # 未选中则用第一张候选
+            if meta.get("options"):
+                return f"/channels/{channel}/thumbnails/{topic_id}/{meta['options'][0]['file']}"
+        except Exception:
+            pass
+    # 2) compose_video 截帧封面
+    thumb = ch_dir / "videos" / f"{topic_id}_thumb.jpg"
+    if thumb.exists():
+        return f"/channels/{channel}/videos/{topic_id}_thumb.jpg"
+    return ""
+
+
+def _video_duration(channel: str, topic_id: str) -> float:
+    """获取视频时长（秒），失败返回 0"""
+    import subprocess, re, shutil
+    video = ROOT / "channels" / channel / "videos" / f"{topic_id}.mp4"
+    if not video.exists():
+        return 0.0
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        try:
+            import imageio_ffmpeg
+            ff = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return 0.0
+    try:
+        r = subprocess.run([ff, "-i", str(video)], capture_output=True, text=True, timeout=30)
+        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.?\d*)", r.stderr or "")
+        if m:
+            return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    except Exception:
+        pass
+    return 0.0
+
+
+@app.get("/api/channels/{channel}/videos")
+def api_list_videos(channel: str):
+    """
+    获取频道的视频列表（聚合文件系统 + db 元数据 + 缩略图 + 质量报告）。
+    即使没有生成视频，也返回选题的"待生产"状态，方便统一管理。
+    """
+    from db import get_db
+    ch_dir = ROOT / "channels" / channel
+    videos_dir = ch_dir / "videos"
+    db = get_db()
+    topics = db.list_topics(channel)
+    topic_map = {t["id"]: t for t in topics}
+
+    # 扫描实际视频文件
+    video_files = {}
+    if videos_dir.exists():
+        for f in sorted(videos_dir.glob("*.mp4")):
+            tid = f.stem
+            video_files[tid] = f
+
+    # 合并：以视频文件为主 + 待生产的选题（有脚本但未出视频的）
+    items = []
+    seen = set()
+    for tid, vf in video_files.items():
+        seen.add(tid)
+        topic = topic_map.get(tid, {})
+        size_mb = round(vf.stat().st_size / 1024 / 1024, 2)
+        # 质量报告
+        qr_path = ch_dir / "quality" / f"{tid}_quality_report.json"
+        quality = None
+        if qr_path.exists():
+            try:
+                import json as _json
+                qr = _json.loads(qr_path.read_text(encoding="utf-8"))
+                quality = {"verdict": qr.get("verdict"), "score": qr.get("weighted_score")}
+            except Exception:
+                pass
+        items.append({
+            "topic_id": tid,
+            "title": topic.get("topic", tid),
+            "status": topic.get("status", "producing"),
+            "video_url": f"/channels/{channel}/videos/{vf.name}",
+            "thumbnail_url": _video_thumbnail_url(channel, tid),
+            "file_name": vf.name,
+            "size_mb": size_mb,
+            "duration_sec": _video_duration(channel, tid),
+            "video_id": topic.get("video_id", ""),
+            "views": topic.get("views", 0),
+            "published_at": topic.get("published_at", ""),
+            "quality": quality,
+            "created_at": topic.get("created_at", ""),
+        })
+
+    # 补上有脚本/缩略图但还没视频文件的选题（标记为 producing）
+    for tid, topic in topic_map.items():
+        if tid in seen:
+            continue
+        thumb_url = _video_thumbnail_url(channel, tid)
+        has_script = bool(list((ch_dir / "scripts").glob(f"{tid}_*.md"))) if (ch_dir / "scripts").exists() else False
+        if thumb_url or has_script:
+            items.append({
+                "topic_id": tid,
+                "title": topic.get("topic", tid),
+                "status": topic.get("status", "pending"),
+                "video_url": "",
+                "thumbnail_url": thumb_url,
+                "file_name": "",
+                "size_mb": 0,
+                "duration_sec": 0,
+                "video_id": topic.get("video_id", ""),
+                "views": topic.get("views", 0),
+                "published_at": topic.get("published_at", ""),
+                "quality": None,
+                "created_at": topic.get("created_at", ""),
+                "pending": True,  # 未生成视频
+            })
+
+    items.sort(key=lambda x: x["topic_id"], reverse=True)
+    return {
+        "channel": channel,
+        "total": len(items),
+        "video_count": len(video_files),
+        "videos": items,
+    }
+
+
+@app.get("/api/channels/{channel}/videos/{topic_id}/thumbnail-options")
+def api_thumbnail_options(channel: str, topic_id: str):
+    """获取某视频的缩略图候选方案（供管理界面选择封面）"""
+    meta_path = ROOT / "channels" / channel / "thumbnails" / topic_id / "thumbnail_meta.json"
+    if not meta_path.exists():
+        return {"options": [], "selected": None}
+    try:
+        import json as _json
+        meta = _json.loads(meta_path.read_text(encoding="utf-8"))
+        options = []
+        for o in meta.get("options", []):
+            options.append({
+                "id": o.get("id"),
+                "name": o.get("name"),
+                "angle": o.get("angle"),
+                "url": f"/channels/{channel}/thumbnails/{topic_id}/{o['file']}",
+                "readability": o.get("readability", {}),
+            })
+        return {"options": options, "selected": meta.get("selected"), "title": meta.get("title", "")}
+    except Exception as e:
+        return {"options": [], "selected": None, "error": str(e)}
+
+
+class ThumbnailSelectRequest(BaseModel):
+    option_id: int
+
+
+@app.post("/api/channels/{channel}/videos/{topic_id}/thumbnail-select")
+def api_thumbnail_select(channel: str, topic_id: str, body: ThumbnailSelectRequest):
+    """人工选择封面方案"""
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT / "pipeline"))
+    from thumbnail_generator import select_option
+    result = select_option(channel, topic_id, body.option_id)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "选择失败"))
+    return result
+
+
 # ═══════════════════════════════ 配置管理 API ═══════════════════════════════
 
 class SettingsUpdate(BaseModel):
@@ -568,9 +747,11 @@ def api_get_settings():
         "llm": {
             "provider": os.environ.get("LLM_PROVIDER", "anthropic"),
             "anthropic_api_key": _mask_value("ANTHROPIC_API_KEY", env.get("ANTHROPIC_API_KEY", "")),
+            "anthropic_base_url": env.get("ANTHROPIC_BASE_URL", ""),
             "openai_api_key": _mask_value("OPENAI_API_KEY", env.get("OPENAI_API_KEY", "")),
             "openai_base_url": env.get("OPENAI_BASE_URL", ""),
             "google_api_key": _mask_value("GOOGLE_API_KEY", env.get("GOOGLE_API_KEY", "")),
+            "google_base_url": env.get("GOOGLE_BASE_URL", ""),
             "deepseek_api_key": _mask_value("DEEPSEEK_API_KEY", env.get("DEEPSEEK_API_KEY", "")),
             "deepseek_base_url": env.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
             "siliconflow_api_key": _mask_value("SILICONFLOW_API_KEY", env.get("SILICONFLOW_API_KEY", "")),
@@ -631,12 +812,16 @@ def api_update_settings(body: SettingsUpdate):
             env_updates["LLM_PROVIDER"] = data["provider"]
         if "anthropic_api_key" in data and not data["anthropic_api_key"].startswith("****"):
             env_updates["ANTHROPIC_API_KEY"] = data["anthropic_api_key"]
+        if "anthropic_base_url" in data:
+            env_updates["ANTHROPIC_BASE_URL"] = data["anthropic_base_url"]
         if "openai_api_key" in data and not data["openai_api_key"].startswith("****"):
             env_updates["OPENAI_API_KEY"] = data["openai_api_key"]
         if "openai_base_url" in data:
             env_updates["OPENAI_BASE_URL"] = data["openai_base_url"]
         if "google_api_key" in data and not data["google_api_key"].startswith("****"):
             env_updates["GOOGLE_API_KEY"] = data["google_api_key"]
+        if "google_base_url" in data:
+            env_updates["GOOGLE_BASE_URL"] = data["google_base_url"]
         if "deepseek_api_key" in data and not data["deepseek_api_key"].startswith("****"):
             env_updates["DEEPSEEK_API_KEY"] = data["deepseek_api_key"]
         if "deepseek_base_url" in data:

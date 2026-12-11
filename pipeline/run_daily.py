@@ -120,6 +120,80 @@ def confirm_step(step: dict, auto_yes: bool = False) -> bool:
     )
 
 
+# ──────────────────────────── 统一状态记录（P0-2） ────────────────────────────
+# CLI 与 Web 共用 pipeline/state.py 的 state.json，保证断点续跑状态一致。
+# 全局步骤（topics/analytics）用 _global state，其余用 topic state。
+
+GLOBAL_STEPS = {"topics", "analytics"}
+
+
+def _make_state(channel: str, step_key: str, topic_id: str):
+    """为步骤创建 PipelineState（全局步骤不依赖 topic_id）"""
+    from state import PipelineState
+    tid = "" if step_key in GLOBAL_STEPS else topic_id
+    return PipelineState(channel, tid)
+
+
+def run_step_tracked(channel: str, step_key: str, topic_id: str,
+                     func, *args, auto_yes: bool = False, **kwargs):
+    """
+    带统一状态记录的步骤执行包装器。
+    - 执行前 try_lock('cli')，若被 Web 占用则跳过
+    - 成功后 mark_done，失败则 mark_failed
+    - 无论结果如何 release_lock
+    返回 (ok, result)：result 为函数返回值（step_topics 返回 topic_id）
+    """
+    state = _make_state(channel, step_key, topic_id)
+    if not state.try_lock("cli", step_key):
+        lock_info = state._get_lock_info() or {}
+        console.print(
+            f"[yellow]⚠ 步骤被占用（持有者: {lock_info.get('holder', '?')}, "
+            f"步骤: {lock_info.get('step', '?')}），跳过 [{step_key}][/yellow]"
+        )
+        return False, None
+
+    retry_info = {"attempts": 0}
+    try:
+        # P1-5：对抛出的异常按类型做指数退避重试（网络/配额），内容错误不重试
+        from retry import retry_call, classify_error
+
+        def _on_retry(attempt, err, category):
+            retry_info["attempts"] = attempt
+            retry_info["category"] = category
+            console.print(
+                f"[yellow]↻ [{step_key}] 第 {attempt} 次失败（{category}），重试中...: {err}[/yellow]"
+            )
+
+        result = retry_call(func, *args, on_attempt=_on_retry, **kwargs)
+        ok = bool(result)
+        if ok:
+            # 上传步骤携带 video_id（若 db 已记录）
+            extra = {"runner": "cli"}
+            if retry_info["attempts"]:
+                extra["retries"] = retry_info["attempts"]
+            if step_key == "upload" and topic_id:
+                try:
+                    from db import get_db
+                    topic = get_db().get_topic(channel, topic_id)
+                    if topic and topic.get("video_id"):
+                        extra["video_id"] = topic["video_id"]
+                except Exception:
+                    pass
+            state.mark_done(step_key, extra=extra)
+        else:
+            state.mark_failed(step_key, f"{step_key} 返回失败")
+        return ok, result
+    except Exception as e:
+        from retry import classify_error
+        category = classify_error(e)
+        state.mark_failed(step_key, str(e))
+        console.print(f"[red]步骤 {step_key} 异常（{category}）: {e}[/red]")
+        console.print(traceback.format_exc())
+        return False, None
+    finally:
+        state.release_lock()
+
+
 def print_step_result(success: bool, message: str = "") -> None:
     if success:
         console.print(f"[bold green]✓ 完成[/bold green]" + (f"  {message}" if message else ""))
@@ -278,9 +352,36 @@ def step_video(channel: str, config: dict, topic_id: str) -> bool:
         return False
 
 
-def step_upload(channel: str, config: dict, topic_id: str, schedule: bool, auto_yes: bool) -> bool:
-    """Step 5: 上传到 YouTube"""
+def step_upload(channel: str, config: dict, topic_id: str, schedule: bool,
+                auto_yes: bool, skip_quality: bool = False) -> bool:
+    """Step 5: 上传到 YouTube（前置：质量门禁）"""
     try:
+        # ═══ 质量门禁（P0-3/P0-4）：不合格内容禁止自动发布 ═══
+        if not skip_quality:
+            sys.path.insert(0, str(ROOT / "pipeline"))
+            from quality_agent import run_quality_check, approve
+            console.print("[bold cyan]🛡️  发布前质量门禁...[/bold cyan]")
+            report = run_quality_check(
+                channel, topic_id, config,
+                auto_approve=auto_yes,  # CI 模式自动过人工审核门；交互模式需人工确认
+            )
+            if report["verdict"] != "pass":
+                console.print("[red]✗ 质量门禁未通过，禁止上传。阻断原因:[/red]")
+                for r in report["blocked_reasons"]:
+                    console.print(f"    - {r}")
+                console.print(f"[dim]报告: {report.get('report_path','')}[/dim]")
+                if not auto_yes:
+                    # 交互模式允许人工复核后强制通过
+                    if Confirm.ask("人工复核后仍要强制上传？", default=False):
+                        note = Prompt.ask("审核备注", default="人工强制通过")
+                        approve(channel, topic_id, approved=True, note=note)
+                    else:
+                        return False
+                else:
+                    return False
+            else:
+                console.print("[green]✓ 质量门禁通过[/green]")
+
         # 显示上传前确认信息
         video_path = ROOT / "channels" / channel / "videos" / f"{topic_id}.mp4"
         if video_path.exists():
@@ -324,6 +425,7 @@ def run_daily(
     topic_id_override: str | None = None,
     auto_yes: bool = False,
     schedule: bool = True,
+    skip_quality: bool = False,
 ) -> None:
     config = load_config(channel)
     print_header(channel, config)
@@ -353,7 +455,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            topic_id = step_topics(channel, config, topic_id_override, auto_yes)
+            ok, topic_id = run_step_tracked(
+                channel, "topics", "", step_topics,
+                channel, config, topic_id_override, auto_yes,
+            )
             if topic_id:
                 console.print(f"[green]✓ 本次处理选题 ID: {topic_id}[/green]")
             else:
@@ -368,7 +473,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_script(channel, config, topic_id, auto_yes)
+            ok, _ = run_step_tracked(
+                channel, "script", topic_id, step_script,
+                channel, config, topic_id, auto_yes,
+            )
             print_step_result(ok)
             if not ok:
                 if not auto_yes and Confirm.ask("步骤失败，是否继续后续步骤？", default=False):
@@ -383,7 +491,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_images(channel, config, topic_id)
+            ok, _ = run_step_tracked(
+                channel, "images", topic_id, step_images,
+                channel, config, topic_id,
+            )
             print_step_result(ok)
             if not ok:
                 if not auto_yes and Confirm.ask("步骤失败，是否继续后续步骤？", default=False):
@@ -398,7 +509,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_audio(channel, config, topic_id)
+            ok, _ = run_step_tracked(
+                channel, "audio", topic_id, step_audio,
+                channel, config, topic_id,
+            )
             print_step_result(ok)
             if not ok:
                 if not auto_yes and Confirm.ask("步骤失败，是否继续？", default=False):
@@ -413,7 +527,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_video(channel, config, topic_id)
+            ok, _ = run_step_tracked(
+                channel, "video", topic_id, step_video,
+                channel, config, topic_id,
+            )
             print_step_result(ok)
             if not ok:
                 if not auto_yes and Confirm.ask("步骤失败，是否继续？", default=False):
@@ -428,7 +545,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_upload(channel, config, topic_id, schedule, auto_yes)
+            ok, _ = run_step_tracked(
+                channel, "upload", topic_id, step_upload,
+                channel, config, topic_id, schedule, auto_yes, skip_quality,
+            )
             print_step_result(ok)
             if not ok:
                 if not auto_yes and Confirm.ask("上传失败，是否继续追踪数据？", default=True):
@@ -440,7 +560,10 @@ def run_daily(
             if not confirm_step(step, auto_yes):
                 console.print("[yellow]已跳过[/yellow]")
                 continue
-            ok = step_analytics(channel, config)
+            ok, _ = run_step_tracked(
+                channel, "analytics", "", step_analytics,
+                channel, config,
+            )
             print_step_result(ok)
 
         console.print()
@@ -465,6 +588,7 @@ def main():
     parser.add_argument("--topic-id", "-t", help="指定选题 ID（跳过选题推荐）")
     parser.add_argument("--yes", "-y", action="store_true", help="全部自动确认（CI/无人值守模式）")
     parser.add_argument("--no-schedule", action="store_true", help="立即发布，不排期")
+    parser.add_argument("--skip-quality", action="store_true", help="跳过发布前质量门禁（紧急/测试用）")
     args = parser.parse_args()
 
     run_daily(
@@ -473,6 +597,7 @@ def main():
         topic_id_override=args.topic_id.zfill(3) if args.topic_id else None,
         auto_yes=args.yes,
         schedule=not args.no_schedule,
+        skip_quality=args.skip_quality,
     )
 
 

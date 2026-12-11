@@ -1,34 +1,46 @@
-## Python 核心依赖
-anthropic>=0.40.0
+# ============================================================
+# youtube-channels 依赖清单（v1.0）
+# 目标环境：Python 3.10（见 .python-version / README）
+# 安装：pip install -r requirements.txt
+# ============================================================
+
+## 基础
 pyyaml>=6.0
 python-dotenv>=1.0.0
 requests>=2.31.0
 rich>=13.0.0
+tqdm>=4.66.0
+pytz>=2024.1
 
-## AI / LLM
-openai>=1.0.0             # OpenAI TTS
+## AI / LLM（llm_provider.py 按 LLM_PROVIDER 选用）
+anthropic>=0.40.0
+openai>=1.0.0
+google-generativeai>=0.8.0    # LLM_PROVIDER=google 时使用
 
 ## TTS 配音合成
-pydub>=0.25.1             # 音频拼接
+edge-tts>=7.0.0               # 默认 TTS，免费无需 Key
+pydub>=0.25.1                 # 音频拼接
 azure-cognitiveservices-speech>=1.30.0  # Azure TTS（可选）
 
 ## 视频制作
-moviepy>=1.0.3            # 视频合成（需要 FFmpeg）
-pillow>=10.0.0            # 图像处理 / 缩略图生成
-numpy>=1.24.0             # moviepy 依赖
+moviepy>=1.0.3,<2.0           # 代码用 moviepy.editor，必须 1.x
+pillow>=10.0.0                # 图像处理 / 缩略图
+numpy>=1.24.0,<2.0            # moviepy 1.x 与 numpy 2.x 不兼容
+imageio-ffmpeg>=0.5.0         # 内置 FFmpeg，无需系统安装
 
 ## YouTube API
 google-api-python-client>=2.100.0
 google-auth-httplib2>=0.1.0
 google-auth-oauthlib>=1.0.0
 
-## Web 界面
-gradio>=4.0.0             # Gradio Web UI（旧版，保留兼容）
-fastapi>=0.110.0          # FastAPI 后端（新版 Web 界面）
-uvicorn[standard]>=0.29.0 # ASGI 服务器
-sse-starlette>=2.0.0      # SSE 支持
+## Web 界面（FastAPI）
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+sse-starlette>=2.0.0
+python-multipart>=0.0.9          # Form 表单接口必需
 
-## 工具
-tqdm>=4.66.0              # 进度条
-schedule>=1.2.0           # 定时调度
-pytz>=2024.1              # 时区处理（排期发布）
+## 定时调度（阶段4 无人值守）
+schedule>=1.2.0
+
+## 自检 / 测试
+pytest>=8.0.0

@@ -1,96 +1,86 @@
-# YouTube 多频道矩阵管理项目
+# YouTube 频道自动化流水线（v1.0）
 
-## 项目定位
+> **v1.0 目标**：单频道从 0 到 1 真正跑通——选题 → 脚本 → 图片 → 配音 → 视频 → 上传 → 数据，闭环可运转。
+> 不追求多频道规模化（见 `plan/2026-12-11-优化实施计划.md`）。
 
-基于 **@科學的人生** 模式的 YouTube 多频道内容矩阵系统。
+## 环境要求
 
-核心策略：AI 生产流水线 + 日更策略 + 多账号矩阵 = 可规模化的流量增长体系
+- **Python 3.10**（项目根目录 `.python-version` 已锁定；用 pyenv 时会自动切换）
+- 无需系统安装 FFmpeg（由 `imageio-ffmpeg` 内置提供）
 
----
+## 快速开始（全新环境一条命令）
 
-## 流量密码核心逻辑
+```bat
+:: 1. 一键初始化：建虚拟环境 + 装依赖 + 环境自检
+bootstrap.bat
 
+:: 2. 配置 API Key
+copy .env.example .env
+:: 编辑 .env，至少填入 LLM_PROVIDER 对应的 Key（默认 DeepSeek）
+
+:: 3. 启动 Web 界面
+start_web.bat
+:: 浏览器打开 http://localhost:7860
 ```
-选题库 (AI 生成) 
-  ↓
-脚本生成 (Claude API)
-  ↓
-配音合成 (TTS)
-  ↓
-视频合成 (FFmpeg + 素材库)
-  ↓
-自动上传 (YouTube Data API)
-  ↓
-数据追踪 (Analytics)
+
+## 命令行运行流水线
+
+```bat
+:: 全自动跑当天（从选题开始，全部自动确认）
+.venv\Scripts\python.exe pipeline\run_daily.py --channel science-life --yes
+
+:: 从第 2 步（脚本）断点续跑
+.venv\Scripts\python.exe pipeline\run_daily.py --channel science-life --yes --step 2
+
+:: 指定选题 ID
+.venv\Scripts\python.exe pipeline\run_daily.py --channel science-life --topic-id <ID>
+
+:: 环境自检
+.venv\Scripts\python.exe scripts\check_env.py
 ```
 
----
-
-## 频道矩阵规划
-
-| 目录 | 频道名 | 定位 | 状态 |
-|------|--------|------|------|
-| `channels/science-life/` | 科學的人生 | 科学解释日常生活 | 参考标杆 |
-| `channels/psychology/` | 心理密碼 | 心理学与行为科学 | 待启动 |
-| `channels/health/` | 身體奧秘 | 医学与健康科学 | 待启动 |
-| `channels/history/` | 歷史真相 | 冷知识与历史科学 | 待启动 |
-
----
-
-## 项目结构
+## 目录结构
 
 ```
 youtube-channels/
-├── template/               # 新频道模板（复制此目录）
-│   ├── config.yaml         # 频道配置
-│   ├── prompts/            # AI 提示词模板
-│   ├── topics/             # 选题数据库
-│   └── assets/             # 频道素材（LOGO、片头等）
-├── channels/               # 各频道实例
-│   └── {channel-name}/     # 从 template 复制
-├── pipeline/               # 自动化生产流水线
-│   ├── generate_topics.py  # AI 批量生成选题
-│   ├── generate_script.py  # AI 生成视频脚本
-│   ├── synthesize_audio.py # TTS 音频合成
-│   ├── compose_video.py    # 视频合成
-│   ├── upload.py           # YouTube 自动上传
-│   └── analytics.py        # 数据追踪分析
-├── shared/                 # 公共资源
-│   ├── stock_footage/      # 免版权视频素材
-│   ├── music/              # 背景音乐库
-│   └── fonts/              # 字体
-└── docs/                   # 文档
-    ├── strategy.md         # 策略手册
-    ├── content-formula.md  # 内容公式
-    └── setup-guide.md      # 新频道启动指南
+├── .python-version      # Python 版本锁定（3.10.0）
+├── bootstrap.bat        # 一键环境初始化
+├── start_web.bat        # Web 启动（统一走 .venv）
+├── requirements.txt     # 依赖清单
+├── .env.example         # API 密钥模板
+├── scripts/
+│   └── check_env.py     # 环境自检
+├── plan/                # 实施计划（按日期归档）
+├── template/            # 新频道模板
+├── channels/            # 频道实例
+│   └── science-life/    # v1.0 目标频道
+├── pipeline/            # 自动化生产流水线
+├── shared/              # 公共资源（字体/音乐/素材）
+├── web/                 # FastAPI Web 界面
+└── docs/                # 文档
 ```
 
----
+## 流水线步骤
 
-## 快速开始
+`run_daily.py --step N` 对应：
 
-```bash
-# 1. 安装依赖
-pip install -r requirements.txt
+| 步骤 | 说明 |
+|---|---|
+| 1 | 选题生成（generate_topics.py） |
+| 2 | 脚本生成（generate_script.py） |
+| 3 | 图片生成（generate_images.py，Pollinations/SiliconFlow） |
+| 4 | 配音合成（synthesize_audio.py，Edge-TTS） |
+| 5 | 视频合成（compose_video.py，FFmpeg） |
+| 6 | 上传（upload.py，YouTube Data API） |
+| 7 | 数据追踪（analytics.py） |
 
-# 2. 配置 API 密钥
-cp .env.example .env
-# 编辑 .env 填入 Claude API Key、YouTube API Key 等
+## 常见问题
 
-# 3. 基于模板创建新频道
-cp -r template channels/my-channel
-cd channels/my-channel
-# 编辑 config.yaml 填入频道信息
+**Q: 提示找不到 Python / uvicorn？**
+A: 先跑 `bootstrap.bat` 建好 `.venv`，所有脚本统一走 `.venv\Scripts\python.exe`，不再依赖系统 Python 路径。
 
-# 4. 批量生成本周选题
-python pipeline/generate_topics.py --channel my-channel --days 7
+**Q: FFmpeg 相关报错？**
+A: 项目用 `imageio-ffmpeg` 内置 FFmpeg，无需系统安装。运行 `scripts\check_env.py` 检查。
 
-# 5. 生成今日视频
-python pipeline/run_daily.py --channel my-channel
-```
-
-# 启动命令
-
-```bash
-python -m uvicorn web.api:app --port 7860
-```
+**Q: 如何切换 AI 模型 / TTS？**
+A: 在 `.env` 设置 `LLM_PROVIDER`，在频道 `config.yaml` 设置 `tts.provider`，详见 `.env.example` 注释。

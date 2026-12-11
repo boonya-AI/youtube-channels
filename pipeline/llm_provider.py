@@ -1,15 +1,22 @@
 """
 LLM Provider 抽象层 — 统一接口调用多种大模型
 支持的 Provider：
-  - anthropic: Claude 系列（anthropic SDK）
+  - anthropic: Claude 系列（anthropic SDK，支持 ANTHROPIC_BASE_URL 对接 Claude 协议兼容端点）
   - openai: GPT 系列 / 兼容接口（openai SDK，支持自定义 base_url）
-  - google: Gemini 系列（google-generativeai SDK）
+  - google: Gemini 系列（google-generativeai SDK，支持 GOOGLE_BASE_URL）
   - deepseek: DeepSeek 系列（openai SDK + 自定义 base_url）
   - siliconflow: 硅基流动（openai SDK + 自定义 base_url，支持文生图）
 
 配置方式：
   环境变量 LLM_PROVIDER 决定使用哪个 provider（默认 anthropic）
   各 provider 的 API Key 和 Base URL 通过环境变量配置
+
+自定义 API 地址（对接第三方协议兼容厂商）：
+  - Claude / Anthropic 协议兼容端点：LLM_PROVIDER=anthropic + ANTHROPIC_BASE_URL
+  - OpenAI / Codex 协议兼容端点：LLM_PROVIDER=openai + OPENAI_BASE_URL
+  - 地址需填到协议根路径，SDK 会自动拼接 /v1/messages 或 /chat/completions
+    例：ANTHROPIC_BASE_URL=https://your-gateway.com/v1
+        OPENAI_BASE_URL=https://your-gateway.com/v1
 
 用法：
   from llm_provider import get_llm_provider
@@ -85,7 +92,10 @@ class LLMProvider:
 
 
 class AnthropicProvider(LLMProvider):
-    """Claude 系列（anthropic SDK）"""
+    """
+    Claude 系列（anthropic SDK）
+    支持 ANTHROPIC_BASE_URL 对接 Claude 协议兼容端点（第三方网关/聚合平台）。
+    """
 
     def chat(self, prompt: str, system_prompt: str, config: dict, max_tokens: int = 8000, stream: bool = False) -> str:
         import anthropic
@@ -94,7 +104,12 @@ class AnthropicProvider(LLMProvider):
         if not api_key:
             raise KeyError("ANTHROPIC_API_KEY 未配置，请在设置中填入")
 
-        client = anthropic.Anthropic(api_key=api_key)
+        base_url = os.environ.get("ANTHROPIC_BASE_URL", "").strip() or None
+        client_kwargs = {"api_key": api_key}
+        if base_url:
+            client_kwargs["base_url"] = base_url
+
+        client = anthropic.Anthropic(**client_kwargs)
         model = config.get("ai", {}).get("model", "claude-opus-4-6")
 
         with client.messages.stream(
@@ -181,7 +196,14 @@ class GoogleProvider(LLMProvider):
         if not api_key:
             raise KeyError("GOOGLE_API_KEY 未配置，请在设置中填入")
 
-        genai.configure(api_key=api_key)
+        # 支持自定义端点（Google AI / Gemini 协议兼容服务）
+        # google-generativeai 的 api_endpoint 不含协议头，如 "my-gateway.com"
+        base_url = os.environ.get("GOOGLE_BASE_URL", "").strip()
+        if base_url:
+            endpoint = base_url.replace("https://", "").replace("http://", "").rstrip("/")
+            genai.configure(api_key=api_key, client_options={"api_endpoint": endpoint})
+        else:
+            genai.configure(api_key=api_key)
         model = config.get("ai", {}).get("model", "gemini-2.0-flash")
 
         # 如果 model 是 claude 开头，用默认 Gemini 模型
@@ -218,6 +240,9 @@ def get_llm_provider(config: dict = None) -> LLMProvider:
         "deepseek": lambda: OpenAICompatibleProvider("deepseek"),
         "siliconflow": lambda: OpenAICompatibleProvider("siliconflow"),
         "google": GoogleProvider,
+        # custom: 自定义 OpenAI 兼容端点（Codex / 第三方网关 / 聚合平台）
+        # 与 openai 行为一致，仅作为语义标签，方便配置界面区分
+        "custom": lambda: OpenAICompatibleProvider("openai"),
     }
 
     if provider_name not in mapping:

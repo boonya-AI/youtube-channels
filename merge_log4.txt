@@ -1,5 +1,0 @@
-[*] 找到 6 个音频文件
-[*] ffmpeg: C:\Users\Administrator\AppData\Local\Programs\Python\Python39\lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe
-[*] 执行合并...
-[OK] 合并完成: 001.mp3
-[OK] Timeline 已保存 (77.3s 总时长)

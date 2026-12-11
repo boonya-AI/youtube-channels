@@ -377,6 +377,8 @@ class PipelineState:
                 "output": recorded.get("output", ""),
                 "file_exists": file_exists,
                 "error": recorded.get("error", ""),
+                "runner": recorded.get("runner", ""),
+                "video_id": recorded.get("video_id", ""),
             })
 
         lock_info = data.get("lock")

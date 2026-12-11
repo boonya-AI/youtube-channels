@@ -73,7 +73,8 @@ def verify_token(channel: str, config: dict):
         from google.auth.transport.requests import Request
         from googleapiclient.discovery import build
     except ImportError:
-        console.print("[red]  ✗ 缺少 Google API 依赖, 请用 Python3.9 安装:[/red]")
+        console.print("[red]  ✗ 缺少 Google API 依赖, 请在项目虚拟环境中安装:[/red]")
+        console.print("[yellow]    .venv\\Scripts\\python.exe -m pip install -r requirements.txt[/yellow]")
         console.print("[yellow]    pip install google-api-python-client google-auth-oauthlib[/yellow]")
         return False, None
 

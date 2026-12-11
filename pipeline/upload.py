@@ -62,6 +62,16 @@ def get_video_path(channel: str, topic_id: str) -> Path:
 
 
 def get_thumbnail_path(channel: str, topic_id: str) -> Path | None:
+    """获取上传封面：优先用 Thumbnail Generator 人工选中的封面，fallback 到旧帧提取封面"""
+    # 1) 独立缩略图模块（人工选择后）
+    try:
+        from thumbnail_generator import get_selected_path
+        selected = get_selected_path(channel, topic_id)
+        if selected:
+            return Path(selected)
+    except Exception:
+        pass
+    # 2) 旧方案：compose_video 提取的视频帧封面
     thumb_path = ROOT / "channels" / channel / "videos" / f"{topic_id}_thumb.jpg"
     return thumb_path if thumb_path.exists() else None
 

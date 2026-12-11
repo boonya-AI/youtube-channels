@@ -1,0 +1,89 @@
+{
+  "channel": "science-life",
+  "generated_at": "2026-12-11T11:53:41.879714",
+  "data_mode": "cold_start_proxy",
+  "sample_size": 5,
+  "q1_best_categories": [
+    {
+      "category": "人體科學",
+      "count": 3,
+      "views": 0,
+      "virality": 25,
+      "avg_views": 0.0,
+      "avg_virality": 8.3
+    },
+    {
+      "category": "心理學",
+      "count": 1,
+      "views": 0,
+      "virality": 8,
+      "avg_views": 0.0,
+      "avg_virality": 8.0
+    },
+    {
+      "category": "食物與營養",
+      "count": 1,
+      "views": 0,
+      "virality": 8,
+      "avg_views": 0.0,
+      "avg_virality": 8.0
+    }
+  ],
+  "q2_best_titles": [
+    {
+      "id": "001",
+      "topic": "為什麼睡覺時會突然抖一下",
+      "hook": "你有沒有經歷過，快睡著時突然感覺自己在下墜，然後猛地抖了一下驚醒？",
+      "virality": 9,
+      "views": 0
+    },
+    {
+      "id": "004",
+      "topic": "人死後大腦還會活多久",
+      "hook": "科學家發現：人死亡後的10分鐘內，大腦出現了令人驚駭的活動",
+      "virality": 9,
+      "views": 0
+    },
+    {
+      "id": "002",
+      "topic": "為什麼打哈欠會傳染",
+      "hook": "你現在讀到這句話，可能馬上就要打哈欠了——這不是魔法，是科學",
+      "virality": 8,
+      "views": 0
+    },
+    {
+      "id": "003",
+      "topic": "喝咖啡真的能提神還是只是心理作用",
+      "hook": "如果你每天早上必須喝咖啡才能清醒，那壞消息是：咖啡因可能已經失效了",
+      "virality": 8,
+      "views": 0
+    },
+    {
+      "id": "005",
+      "topic": "為什麼有人天生不怕冷",
+      "hook": "你有沒有認識那種冬天穿短袖還說不冷的人？他們不是在裝——基因讓他們真的不一樣",
+      "virality": 7,
+      "views": 0
+    }
+  ],
+  "q2_note": "当前无 CTR 数据，用 estimated_virality/views 近似；接入 YouTube Analytics CTR 后升级",
+  "q3_best_hours": [],
+  "q3_note": "无发布记录时不输出时段建议",
+  "q4_suggested_preferences": [
+    "人體科學相关的日常现象与冷知识",
+    "心理學相关的日常现象与冷知识",
+    "日常現象的科學原理",
+    "人體與健康的冷知識",
+    "心理學實驗結論"
+  ],
+  "q4_top_keywords": [
+    "睡覺抖動",
+    "肌陣攣",
+    "死亡大腦",
+    "意識",
+    "耐寒體質",
+    "基因",
+    "打哈欠傳染",
+    "哈欠心理學"
+  ]
+}

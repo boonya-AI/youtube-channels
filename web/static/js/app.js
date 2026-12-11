@@ -80,6 +80,7 @@ async function switchTab(name, btn){
     dashboard: '/components/dashboard.html',
     topics: '/components/topics.html',
     pipeline: '/components/pipeline.html',
+    video: '/components/video.html',
     settings: '/components/settings.html',
     subtitle: '/components/subtitle.html',
     transcribe: '/components/transcribe.html',
@@ -99,6 +100,7 @@ async function switchTab(name, btn){
         if(name==='dashboard') await loadDashboard();
         else if(name==='topics') await loadTopics();
         else if(name==='pipeline') initPipeline();
+        else if(name==='video') await loadVideos();
         else if(name==='settings') await loadSettings();
         else if(name==='subtitle') initSubtitleTab();
         else if(name==='transcribe') initTranscribeTab();
@@ -160,6 +162,7 @@ function _refreshCurrentTab(){
     case 'dashboard': loadDashboard(); break;
     case 'topics':    loadTopics(); break;
     case 'pipeline':  syncPipelineChannel(); refreshPipelineStatus(); break;
+    case 'video':     loadVideos(); break;
     case 'settings':  loadSettings(); break;
   }
 }
@@ -692,11 +695,13 @@ function fillSettingsForm(data){
   const llm = data.llm || {};
   $('llmProvider').value = llm.provider || 'anthropic';
   $('llmAnthropicKey').value = llm.anthropic_api_key || '';
+  $('llmAnthropicBaseUrl').value = llm.anthropic_base_url || '';
   $('llmOpenAIKey').value = llm.openai_api_key || '';
   $('llmOpenAIBaseUrl').value = llm.openai_base_url || '';
   $('llmDeepSeekKey').value = llm.deepseek_api_key || '';
   $('llmDeepSeekBaseUrl').value = llm.deepseek_base_url || '';
   $('llmGoogleKey').value = llm.google_api_key || '';
+  $('llmGoogleBaseUrl').value = llm.google_base_url || '';
   $('llmSiliconFlowKey').value = llm.siliconflow_api_key || '';
   $('llmSiliconFlowBaseUrl').value = llm.siliconflow_base_url || '';
   $('llmModel').value = llm.model || '';
@@ -726,7 +731,8 @@ function fillSettingsForm(data){
 
 function onLLMProviderChange(){
   const provider = $('llmProvider').value;
-  // 显示/隐藏对应的配置区域
+  // custom 与 openai 共用配置区（都是 OpenAI/Codex 协议）
+  const groupKey = provider === 'custom' ? 'openai' : provider;
   const groups = {
     anthropic: $('llmAnthropicGroup'),
     openai: $('llmOpenAIGroup'),
@@ -735,28 +741,176 @@ function onLLMProviderChange(){
     siliconflow: $('llmSiliconFlowGroup'),
   };
   Object.values(groups).forEach(g=>{ if(g) g.style.display='none'; });
-  if(groups[provider]) groups[provider].style.display='block';
+  if(groups[groupKey]) groups[groupKey].style.display='block';
 
   // 更新提示
   const hints = {
-    anthropic: '使用 Claude 系列，从 console.anthropic.com 获取 API Key',
-    openai: '使用 GPT 系列，也支持兼容 OpenAI 接口的代理服务',
+    anthropic: 'Claude 协议。填 API 地址可接入任何 Anthropic Messages 兼容网关/厂商',
+    openai: 'OpenAI / Codex 协议。填 API 地址可接入任何兼容该协议的网关/厂商',
+    custom: '自定义端点：用 OpenAI/Codex 协议连接任意第三方大模型厂商，务必填写 API 地址',
     deepseek: '使用 DeepSeek 系列，性价比较高，支持中文优化',
-    google: '使用 Gemini 系列，有免费额度',
+    google: 'Gemini 协议。填 API 地址可接入 Gemini 兼容服务',
     siliconflow: '硅基流动，国内平台，支持 FLUX/SD3 文生图，注册送免费额度',
   };
   $('llmProviderHint').textContent = hints[provider] || '';
 
   // 更新模型提示
   const modelHints = {
-    anthropic: '如 claude-opus-4-6 / claude-sonnet-4-20250514',
-    openai: '如 gpt-4o / gpt-4o-mini',
+    anthropic: '如 claude-opus-4-6 / claude-sonnet-4-20250514（兼容端点填对方支持的模型名）',
+    openai: '如 gpt-4o / gpt-4o-mini（兼容端点填对方模型名）',
+    custom: '填第三方厂商要求的模型名，如 claude-3-5-sonnet / qwen-plus 等',
     deepseek: '如 deepseek-chat / deepseek-reasoner',
     google: '如 gemini-2.0-flash / gemini-2.5-pro',
     siliconflow: '如 deepseek-ai/DeepSeek-V3 / Qwen/Qwen2.5-72B-Instruct',
   };
   $('llmModelHint').textContent = modelHints[provider] || '';
 }
+
+/* ════════════════ 视频管理 ════════════════ */
+let _videoData = null;
+
+async function loadVideos(){
+  if(!currentChannel){ toast('请先选择频道','error'); return; }
+  const grid = $('videoGrid');
+  if(grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px">⏳ 加载中...</div>';
+  try{
+    _videoData = await api(`/channels/${encodeURIComponent(currentChannel)}/videos`);
+    renderVideos();
+  }catch(e){
+    if(grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:40px">⚠️ 加载失败：${e.message}</div>`;
+    toast('加载视频列表失败：'+e.message,'error');
+  }
+}
+
+function _fmtDuration(sec){
+  if(!sec) return '--:--';
+  const m=Math.floor(sec/60), s=Math.floor(sec%60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function renderVideos(){
+  const grid = $('videoGrid');
+  if(!grid || !_videoData) return;
+  const filter = $('videoStatusFilter') ? $('videoStatusFilter').value : 'all';
+  let videos = _videoData.videos || [];
+
+  // 统计
+  const ready = videos.filter(v=>!v.pending).length;
+  const pending = videos.filter(v=>v.pending).length;
+  const views = videos.reduce((s,v)=>s+(v.views||0),0);
+  if($('vStatTotal')) $('vStatTotal').textContent = _videoData.total||0;
+  if($('vStatReady')) $('vStatReady').textContent = ready;
+  if($('vStatPending')) $('vStatPending').textContent = pending;
+  if($('vStatViews')) $('vStatViews').textContent = views.toLocaleString();
+
+  // 过滤
+  if(filter==='ready') videos = videos.filter(v=>!v.pending);
+  else if(filter==='pending') videos = videos.filter(v=>v.pending);
+  else if(filter==='published') videos = videos.filter(v=>v.status==='published');
+
+  if(videos.length===0){
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px">📭 暂无视频。先在「流水线」生成视频，或生成缩略图。</div>';
+    return;
+  }
+
+  grid.innerHTML = videos.map(v=>{
+    const statusColor = v.status==='published'?'var(--green)':v.pending?'var(--yellow)':'var(--cyan)';
+    const statusLabel = v.pending?'待生产':v.status;
+    const thumb = v.thumbnail_url
+      ? `<img src="${v.thumbnail_url}" alt="封面" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML='<div style=\\'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)\\'>🖼️ 无封面</div>'">`
+      : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted)">🖼️ 暂无缩略图</div>';
+    const qualityBadge = v.quality
+      ? `<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}22;color:${v.quality.verdict==='pass'?'var(--green)':'var(--red)'}">质量 ${v.quality.verdict==='pass'?'✓':'✗'} ${v.quality.score||''}</span>`
+      : '';
+    return `
+      <div class="video-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+        <div style="position:relative;aspect-ratio:16/9;background:var(--bg);cursor:${v.video_url?'pointer':'default'}" ${v.video_url?`onclick="playVideo('${v.video_url}','${(v.title||'').replace(/'/g,"\\'")}')"`:''}>
+          ${thumb}
+          <span style="position:absolute;top:8px;left:8px;font-size:11px;padding:3px 8px;border-radius:10px;background:#000a;color:${statusColor}">${statusLabel}</span>
+          ${v.duration_sec?`<span style="position:absolute;bottom:8px;right:8px;font-size:11px;padding:2px 6px;border-radius:4px;background:#000a;color:#fff">${_fmtDuration(v.duration_sec)}</span>`:''}
+        </div>
+        <div style="padding:12px">
+          <div style="font-weight:600;font-size:13px;margin-bottom:6px;line-height:1.4;min-height:36px" title="${v.title||''}">${v.title||v.topic_id}</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-bottom:10px">
+            <span>ID ${v.topic_id}</span>
+            ${v.size_mb?`<span>${v.size_mb} MB</span>`:''}
+            ${v.views?`<span>▶ ${v.views.toLocaleString()}</span>`:''}
+            ${qualityBadge}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${v.video_url?`<button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="playVideo('${v.video_url}','${(v.title||'').replace(/'/g,"\\'")}')">▶ 播放</button>`:''}
+            <button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="openThumbModal('${v.topic_id}','${(v.title||'').replace(/'/g,"\\'")}')">🖼️ 封面</button>
+            ${v.video_id?`<a class="btn btn-secondary" style="font-size:11px;padding:5px 10px;text-decoration:none" href="https://www.youtube.com/watch?v=${v.video_id}" target="_blank">🔗 YouTube</a>`:''}
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function playVideo(url, title){
+  // 简易播放弹窗
+  let modal = $('videoPlayerModal');
+  if(!modal){
+    modal = document.createElement('div');
+    modal.id = 'videoPlayerModal';
+    modal.className = 'modal';
+    modal.innerHTML = `<div class="modal-content" style="max-width:900px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 id="videoPlayerTitle" style="font-size:16px;font-weight:600"></h3>
+        <button class="btn btn-secondary" style="font-size:12px" onclick="closeVideoPlayer()">✕ 关闭</button>
+      </div>
+      <video id="videoPlayerEl" controls style="width:100%;border-radius:8px"></video>
+    </div>`;
+    document.body.appendChild(modal);
+  }
+  $('videoPlayerTitle').textContent = title||'视频预览';
+  $('videoPlayerEl').src = url;
+  modal.style.display = 'flex';
+}
+function closeVideoPlayer(){
+  const modal = $('videoPlayerModal');
+  if(modal){ modal.style.display='none'; const v=$('videoPlayerEl'); if(v) v.pause(); }
+}
+
+async function openThumbModal(topicId, title){
+  const modal = $('thumbModal');
+  if(!modal) return;
+  $('thumbModalTitle').textContent = title||topicId;
+  $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:20px">⏳ 加载封面方案...</div>';
+  modal.style.display = 'flex';
+  try{
+    const data = await api(`/channels/${encodeURIComponent(currentChannel)}/videos/${encodeURIComponent(topicId)}/thumbnail-options`);
+    if(!data.options || data.options.length===0){
+      $('thumbOptions').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:30px">📭 暂无缩略图方案。请先在「流水线」生成缩略图。</div>';
+      return;
+    }
+    $('thumbOptions').innerHTML = data.options.map(o=>{
+      const isSelected = data.selected===o.id;
+      const read = o.readability||{};
+      return `<div style="border:2px solid ${isSelected?'var(--accent)':'var(--border)'};border-radius:10px;overflow:hidden;cursor:pointer" onclick="selectThumb('${topicId}',${o.id})">
+        <img src="${o.url}" alt="${o.name}" style="width:100%;aspect-ratio:16/9;object-fit:cover">
+        <div style="padding:10px">
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px">${o.name} ${isSelected?'✅':''}</div>
+          <div style="font-size:11px;color:var(--text-muted)">${o.angle||''} · 可读性 ${read.score||'--'}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }catch(e){
+    $('thumbOptions').innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--red);padding:20px">⚠️ ${e.message}</div>`;
+  }
+}
+
+async function selectThumb(topicId, optionId){
+  try{
+    await api(`/channels/${encodeURIComponent(currentChannel)}/videos/${encodeURIComponent(topicId)}/thumbnail-select`, {
+      method:'POST', body: JSON.stringify({option_id:optionId})
+    });
+    toast('封面已更新','success');
+    closeThumbModal();
+    loadVideos();
+  }catch(e){ toast('选择封面失败：'+e.message,'error'); }
+}
+function closeThumbModal(){ const m=$('thumbModal'); if(m) m.style.display='none'; }
 
 function onTTSProviderChange(){
   const provider = $('ttsProvider').value;
@@ -794,11 +948,13 @@ async function saveSettings(section){
     data = {
       provider: $('llmProvider').value,
       anthropic_api_key: $('llmAnthropicKey').value,
+      anthropic_base_url: $('llmAnthropicBaseUrl').value,
       openai_api_key: $('llmOpenAIKey').value,
       openai_base_url: $('llmOpenAIBaseUrl').value,
       deepseek_api_key: $('llmDeepSeekKey').value,
       deepseek_base_url: $('llmDeepSeekBaseUrl').value,
       google_api_key: $('llmGoogleKey').value,
+      google_base_url: $('llmGoogleBaseUrl').value,
       siliconflow_api_key: $('llmSiliconFlowKey').value,
       siliconflow_base_url: $('llmSiliconFlowBaseUrl').value,
       model: $('llmModel').value,

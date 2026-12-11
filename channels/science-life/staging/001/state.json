@@ -1,6 +1,16 @@
 {
   "topic_id": "001",
   "channel": "science-life",
-  "steps": {},
+  "steps": {
+    "topics": {
+      "status": "done",
+      "at": "2026-12-11T11:57:48.663001"
+    },
+    "script": {
+      "status": "failed",
+      "at": "2026-12-11T11:58:41.095247",
+      "error": "API Key 未配置：'ANTHROPIC_API_KEY 未配置，请在设置中填入'，请检查 .env 文件"
+    }
+  },
   "lock": null
 }

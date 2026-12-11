@@ -1,26 +1,27 @@
 @echo off
-REM YouTube Channels Web 启动脚本
-REM uvicorn.exe 实际路径：Python39\Lib\site-packages\bin\uvicorn.exe
-
-set PY39=C:\Users\Administrator\AppData\Local\Programs\Python\Python39
-set UVICORN=%PY39%\Lib\site-packages\bin\uvicorn.exe
-
-if not exist "%UVICORN%" (
-    echo [ERROR] 找不到 uvicorn: %UVICORN%
-    echo 尝试用 python -m uvicorn 方式启动...
-    set UVICORN=%PY39%\python.exe -m uvicorn
-)
+REM YouTube Channels Web 启动脚本（v1.0）
+REM 统一使用项目专属 .venv，不再依赖硬编码的 Python 路径
 
 cd /d "%~dp0"
-echo [OK] Python 3.9: %PY39%
+
+set PY=.venv\Scripts\python.exe
+
+if not exist "%PY%" (
+    echo [ERROR] 找不到项目虚拟环境: %PY%
+    echo.
+    echo 请先运行 bootstrap 初始化环境：
+    echo   bootstrap.bat
+    echo.
+    pause
+    exit /b 1
+)
+
+echo [OK] Python: %PY%
+"%PY%" --version
 echo [OK] 启动地址: http://localhost:7860
 echo.
 echo 按 Ctrl+C 停止服务
 echo.
 
-if exist "%PY39%\Lib\site-packages\bin\uvicorn.exe" (
-    "%PY39%\Lib\site-packages\bin\uvicorn.exe" web.api:app --port 7860 --reload
-) else (
-    "%PY39%\python.exe" -m uvicorn web.api:app --port 7860 --reload
-)
+"%PY%" -m uvicorn web.api:app --host 127.0.0.1 --port 7860 --reload
 pause

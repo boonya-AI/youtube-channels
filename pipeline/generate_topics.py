@@ -58,6 +58,25 @@ def generate_topics(channel: str, count: int) -> list[dict]:
         f"内容偏好：{', '.join(prefs)}"
     )
 
+    # ═══ 数据闭环：注入策略 Agent 的分析结论（P1-3 Strategy Agent）═══
+    strategy_file = ROOT / "channels" / channel / "analytics" / "strategy.json"
+    if strategy_file.exists():
+        try:
+            import json as _json
+            strategy = _json.loads(strategy_file.read_text(encoding="utf-8"))
+            top_cats = [c["category"] for c in strategy.get("q1_best_categories", [])[:2]
+                        if c.get("category") and c["category"] != "未分类"]
+            keywords = strategy.get("q4_top_keywords", [])[:8]
+            if top_cats or keywords:
+                channel_description += (
+                    "\n数据策略建议（根据历史表现，优先采用）："
+                    f"\n- 高表现选题分类：{', '.join(top_cats) if top_cats else '暂无'}"
+                    f"\n- 高潜力关键词：{', '.join(keywords) if keywords else '暂无'}"
+                )
+                console.print("[dim]已注入数据策略建议（strategy.json）[/dim]")
+        except Exception:
+            pass  # 策略文件损坏不影响选题生成
+
     # 填充 prompt 模板（用手动替换，避免 JSON 里的花括号被 .format() 误解析）
     existing_str = "\n".join(f"- {t}" for t in existing[-20:]) if existing else "（暂无）"
     prompt = (
