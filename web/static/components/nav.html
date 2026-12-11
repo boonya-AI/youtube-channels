@@ -1,17 +1,23 @@
-<nav class="glass" style="border-radius:0;border-left:none;border-right:none;border-top:none;position:sticky;top:0;z-index:100">
-  <div class="layout" style="display:flex;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:12px">
-    <div style="display:flex;align-items:center;gap:12px">
-      <div style="width:36px;height:36px;background:linear-gradient(135deg,var(--primary),#a855f7);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px">🎬</div>
+<nav class="topbar">
+  <div class="layout topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
       <div>
-        <div style="font-weight:700;font-size:16px">YouTube 频道自动化</div>
-        <div style="font-size:11px;color:var(--text-dim)">多频道矩阵内容生产系统</div>
+        <div class="brand-name">视频发布管理平台</div>
+        <div class="brand-sub">多频道 · 生产 · 发布 · 数据</div>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:16px">
-      <select id="globalChannel" onchange="onChannelChange()" style="min-width:180px">
-        <option value="">选择频道...</option>
-      </select>
-      <div id="navStatusDot" style="width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)" title="系统就绪"></div>
+    <div class="topbar-right">
+      <span class="env-tag">能力建设期</span>
+      <div id="navStatusDot" class="status-dot" title="系统就绪"></div>
+      <button class="btn btn-secondary" onclick="switchModule('settings', this)" title="系统设置" style="padding:5px 11px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+        系统设置
+      </button>
     </div>
   </div>
 </nav>

@@ -1,0 +1,27 @@
+<!-- ════════════════ 工作台：全局聚合概览 ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+      <div class="module-title">工作台</div>
+      <div class="module-sub">跨频道全局概览 · 待办事项 · 近期动态。数据来自各频道产物与授权状态。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadDashboardHome()">刷新</button>
+    </div>
+  </div>
+
+  <div id="homeStats" class="grid-6" style="margin-bottom:18px">
+    <div class="glass panel muted">聚合中...</div>
+  </div>
+
+  <div class="grid-21">
+    <div class="glass panel">
+      <div class="panel-title">频道一览</div>
+      <div id="homeChannels" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+    </div>
+    <div class="glass panel">
+      <div class="panel-title">待办事项</div>
+      <div id="homeTodos" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+    </div>
+  </div>
+</div>

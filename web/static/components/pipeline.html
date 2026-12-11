@@ -29,7 +29,7 @@
         <span id="progressPercent">0%</span>
       </div>
       <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden">
-        <div id="progressBar" style="height:100%;background:linear-gradient(90deg,var(--primary),var(--green));border-radius:3px;width:0%;transition:width .5s ease"></div>
+        <div id="progressBar" style="height:100%;background:var(--accent);border-radius:3px;width:0%;transition:width .5s ease"></div>
       </div>
     </div>
   </div>
@@ -200,8 +200,8 @@
 }
 
 .step-card-ready   { border-color: rgba(99,102,241,.3); }
-.step-card-done    { border-color: rgba(34,197,94,.4); background: linear-gradient(135deg, rgba(34,197,94,.05), transparent); }
-.step-card-running { border-color: rgba(99,102,241,.6); box-shadow: 0 0 20px rgba(99,102,241,.15); }
+.step-card-done    { border-color: rgba(34,197,94,.4); background: rgba(63,185,80,.06); }
+.step-card-running { border-color: rgba(99,102,241,.6); border-color:var(--accent); }
 .step-card-locked  { opacity: .55; border-color: rgba(100,100,130,.2); }
 .step-card-failed  { border-color: rgba(239,68,68,.4); }
 
@@ -229,6 +229,6 @@
   font-size: 13px;
   color: var(--yellow);
   gap: 8px;
-  backdrop-filter: blur(2px);
+  ;
 }
 </style>

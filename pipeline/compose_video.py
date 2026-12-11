@@ -16,33 +16,97 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import sys
-import tempfile
+import time
 from pathlib import Path
 
 import requests
 import yaml
 from dotenv import load_dotenv
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
 
 load_dotenv()
 
 # Windows GBK 编码修复（仅未包装时）
-import sys, io
 if sys.platform == "win32":
     try:
-        if sys.stdout.encoding != 'utf-8':
-            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-        if sys.stderr.encoding != 'utf-8':
-            sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+        import io
+        # 只在终端模式下修改编码，避免破坏管道输出
+        if hasattr(sys.stdout, 'buffer') and sys.stdout.isatty():
+            if sys.stdout.encoding != 'utf-8':
+                sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+        if hasattr(sys.stderr, 'buffer') and sys.stderr.isatty():
+            if sys.stderr.encoding != 'utf-8':
+                sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
     except Exception:
         pass
 
-console = Console(force_terminal=True)
+class Console:
+    def __init__(self, force_terminal=False):
+        pass
+    def print(self, *args, **kwargs):
+        text = " ".join(str(a) for a in args)
+        text = text.replace("[green]", "").replace("[/green]", "").replace("[yellow]", "").replace("[/yellow]", "").replace("[red]", "").replace("[/red]", "").replace("[bold]", "").replace("[/bold]", "")
+        text = text.replace("[dim]", "").replace("[/dim]", "").replace("[cyan]", "").replace("[/cyan]", "")
+        
+        # 处理 Windows 编码问题
+        try:
+            print(text)
+        except UnicodeEncodeError:
+            # 移除无法编码的字符
+            cleaned_text = text.encode('gbk', errors='ignore').decode('gbk')
+            print(cleaned_text)
+    def log(self, *args, **kwargs):
+        self.print(*args, **kwargs)
+
+class Progress:
+    def __init__(self, *columns, **kwargs):
+        self.tasks = {}
+        self.columns = columns
+        self.console = kwargs.get('console', None)
+    def add_task(self, description, total=100):
+        task_id = id(self) + len(self.tasks)
+        self.tasks[task_id] = {"description": description, "total": total, "completed": 0}
+        return task_id
+    def update(self, task_id, advance=1, description=None):
+        if task_id in self.tasks:
+            if description is not None:
+                self.tasks[task_id]["description"] = description
+            self.tasks[task_id]["completed"] += advance
+            completed = self.tasks[task_id]["completed"]
+            total = self.tasks[task_id]["total"]
+            progress = int((completed / total) * 100)
+            print(f"\r{self.tasks[task_id]['description']} [{progress}%]", end="")
+            sys.stdout.flush()
+    def advance(self, task_id, advance=1):
+        if task_id in self.tasks:
+            self.tasks[task_id]["completed"] += advance
+            completed = self.tasks[task_id]["completed"]
+            total = self.tasks[task_id]["total"]
+            progress = int((completed / total) * 100)
+            print(f"\r{self.tasks[task_id]['description']} [{progress}%]", end="")
+            sys.stdout.flush()
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        print()
+
+console = Console()
+
+class ProgressColumn:
+    pass
+
+def SpinnerColumn():
+    return ProgressColumn()
+def TextColumn(arg):
+    return ProgressColumn()
+def BarColumn():
+    return ProgressColumn()
 
 ROOT = Path(__file__).parent.parent
 
+# ⚠️ ffmpeg 硬编码路径 — uvicorn 子进程中 imageio_ffmpeg.get_ffmpeg_exe() 不可靠，直接写死
+_FFMPEG_HARDCODED = r"C:\Users\Administrator\AppData\Local\Programs\Python\Python39\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe"
 
 # ──────────────────────────── 配置加载 ────────────────────────────
 
@@ -56,6 +120,10 @@ def load_config(channel: str) -> dict:
 
 def load_topic(channel: str, topic_id: str) -> dict:
     """从数据库获取选题"""
+    import sys as _sys
+    pipeline_dir = str(ROOT / "pipeline")
+    if pipeline_dir not in _sys.path:
+        _sys.path.insert(0, pipeline_dir)
     from db import get_db
     topic = get_db().get_topic(channel, topic_id)
     if not topic:
@@ -100,21 +168,29 @@ def load_storyboard(channel: str, topic_id: str) -> dict | None:
 def load_shot_images(channel: str, topic_id: str) -> list[tuple[int, Path]]:
     """
     扫描分镜图片目录，按 index 排序返回 [(index, image_path), ...]
+    自动跳过损坏的小文件（< 1KB）和重复编号（保留最新/最大文件）
     """
     images_dir = ROOT / "channels" / channel / "images" / topic_id
     if not images_dir.exists():
         return []
 
-    shots = []
+    # 按编号分组，同一编号保留文件最大的那个
+    idx_map: dict[int, Path] = {}
     for f in sorted(images_dir.iterdir()):
-        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and f.name != "storyboard.json":
-            # 文件名格式: 01_HOOK.jpg → 提取编号
-            try:
-                idx = int(f.name.split("_")[0])
-                shots.append((idx, f))
-            except ValueError:
-                continue
-    shots.sort(key=lambda x: x[0])
+        if f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            continue
+        if f.stat().st_size < 1024:  # 跳过小于 1KB 的损坏文件
+            console.print(f"[yellow]⚠️ 跳过损坏图片: {f.name} ({f.stat().st_size} bytes)[/yellow]")
+            continue
+        try:
+            idx = int(f.name.split("_")[0])
+        except ValueError:
+            continue
+        # 同一编号保留文件最大的
+        if idx not in idx_map or f.stat().st_size > idx_map[idx].stat().st_size:
+            idx_map[idx] = f
+
+    shots = sorted(idx_map.items(), key=lambda x: x[0])
     return shots
 
 
@@ -202,8 +278,9 @@ def compose_image_video(
     ) as progress:
         task = progress.add_task("合成视频片段", total=min_count)
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp = Path(tmp_dir)
+        tmp = _get_project_temp_dir() / f"video_segments_{topic_id}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        try:
             segment_paths = []   # 各片段的视频文件路径
 
             for i, ((img_idx, img_path), (aud_idx, aud_path)) in enumerate(
@@ -238,11 +315,22 @@ def compose_image_video(
                     str(out_seg),
                 ]
 
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-                if result.returncode != 0:
-                    console.print(f"  [yellow]⚠️ 片段 {seg_label} 合成失败: {result.stderr[-200:] if result.stderr else 'unknown'}[/yellow]")
-                    # fallback: 用纯色画面
-                    _create_fallback_segment(tmp, out_seg, aud_path, w, h, fps, duration=dur)
+                # 第一个片段显示 FFmpeg 输出，其他捕获
+                use_capture = i != 0
+                if not use_capture:
+                    console.print(f"\n[cyan]===== 第一个片段开始，显示 FFmpeg 输出 =====[/cyan]")
+                    result = _run_ffmpeg(cmd, timeout=300, capture_output=False)
+                    # 不捕获的话，我们自己检查文件是否存在
+                    if result.returncode != 0 or not out_seg.exists():
+                        console.print(f"  [yellow]⚠️ 片段 {seg_label} 合成失败[/yellow]")
+                        _create_fallback_segment(tmp, out_seg, aud_path, w, h, fps, duration=dur)
+                else:
+                    result = _run_ffmpeg(cmd, timeout=300, capture_output=True)
+                    if result.returncode != 0:
+                        stderr_msg = result.stderr[-200:].decode("utf-8", errors="replace") if result.stderr else "unknown"
+                        console.print(f"  [yellow]⚠️ 片段 {seg_label} 合成失败: {stderr_msg}[/yellow]")
+                        # fallback: 用纯色画面
+                        _create_fallback_segment(tmp, out_seg, aud_path, w, h, fps, duration=dur)
 
                 segment_paths.append(str(out_seg))
                 progress.advance(task)
@@ -268,9 +356,10 @@ def compose_image_video(
                 "-b:a", "192k",
                 str(merged_raw),
             ]
-            result = subprocess.run(concat_cmd, capture_output=True, text=True, timeout=600)
+            result = _run_ffmpeg(concat_cmd, timeout=600, capture_output=True)
             if result.returncode != 0:
-                raise RuntimeError(f"拼接失败: {result.stderr[-500:] if result.stderr else 'unknown'}")
+                stderr_msg = result.stderr[-500:].decode("utf-8", errors="replace") if result.stderr else "unknown"
+                raise RuntimeError(f"拼接失败: {stderr_msg}")
 
             # ── 3. 添加 BGM ──
             final_input = merged_raw
@@ -298,12 +387,13 @@ def compose_image_video(
                             "-b:a", "192k",
                             str(final_with_bgm),
                         ]
-                        r = subprocess.run(bgm_cmd, capture_output=True, text=True, timeout=120)
+                        r = _run_ffmpeg(bgm_cmd, timeout=120, capture_output=True)
                         if r.returncode == 0:
                             final_input = final_with_bgm
                             console.print(f"[green]✓ BGM: {bgm_file.name}[/green]")
                         else:
-                            console.print(f"[yellow]BGM 添加失败，跳过: {r.stderr[-150:] if r.stderr else ''}[/yellow]")
+                            stderr_msg = r.stderr[-150:].decode("utf-8", errors="replace") if r.stderr else ''
+                            console.print(f"[yellow]BGM 添加失败，跳过: {stderr_msg}[/yellow]")
                     except Exception as e:
                         console.print(f"[yellow]BGM 处理异常，跳过: {e}[/yellow]")
 
@@ -313,6 +403,11 @@ def compose_image_video(
 
             shutil.copy2(str(final_input), str(output_path))
 
+        finally:
+            # 暂不清理临时片段文件，方便调试
+            # shutil.rmtree(str(tmp), ignore_errors=True)
+            console.print(f"[dim]临时文件保留在: {tmp}[/dim]")
+
     # ── 5. 生成缩略图 ──
     generate_thumbnail(output_path, thumbnail_path, topic, config)
 
@@ -321,23 +416,75 @@ def compose_image_video(
 
 
 def _get_ffmpeg_cmd():
-    """获取 ffmpeg 可执行文件路径"""
+    """获取 ffmpeg 可执行文件路径（硬编码路径优先，100% 可靠）"""
+    # 1. 硬编码路径（直接返回，无需任何检测）
+    if Path(_FFMPEG_HARDCODED).exists():
+        return _FFMPEG_HARDCODED
+    # 2. 系统 PATH
     if shutil.which("ffmpeg"):
         return "ffmpeg"
+    # 3. 环境变量
+    env_exe = os.environ.get("IMAGEIO_FFMPEG_EXE", "")
+    if env_exe and Path(env_exe).exists():
+        return env_exe
+    # 4. 扫描 sys.path
+    import sys as _sys
+    for p in _sys.path:
+        cand = Path(p) / "imageio_ffmpeg" / "binaries"
+        if cand.exists():
+            exes = list(cand.glob("ffmpeg-*.exe"))
+            if exes:
+                return str(sorted(exes)[-1])
+    raise RuntimeError("找不到 ffmpeg")
+
+def _setup_moviepy_ffmpeg():
+    """配置 moviepy 的 ffmpeg 路径（在 moviepy 首次 import 前调用）"""
     try:
-        import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
-    except ImportError:
-        return "ffmpeg"
+        exe = _get_ffmpeg_cmd()
+        if exe:
+            os.environ["IMAGEIO_FFMPEG_EXE"] = str(exe)
+    except Exception:
+        pass
+
+# 尽早初始化 moviepy 的 ffmpeg 路径
+_setup_moviepy_ffmpeg()
+
+def _get_project_temp_dir() -> Path:
+    """获取项目临时目录（自动创建）"""
+    d = ROOT / "temp"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+def _run_ffmpeg(cmd: list, timeout: int = 300, capture_output: bool = False) -> subprocess.CompletedProcess:
+    """运行 ffmpeg 命令，统一处理编码和超时（Windows 兼容）"""
+    try:
+        if capture_output:
+            # 对于需要捕获输出的命令（如获取时长）
+            return subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=timeout,
+            )
+        else:
+            # 对于 FFmpeg，让它直接输出到屏幕，这样我们能看到进度
+            return subprocess.run(
+                cmd,
+                stdout=None,
+                stderr=None,
+                timeout=timeout,
+            )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"FFmpeg command timed out after {timeout}s: {' '.join(cmd[:5])}...")
 
 def _get_duration_ffmpeg(media_path: Path) -> float:
     """用 ffprobe/ffmpeg 获取媒体时长（秒）"""
-    import subprocess, re
+    import re
     ff = _get_ffmpeg_cmd()
-    # 用 ffmpeg 获取时长（从 stderr 解析 Duration）
     cmd = [ff, "-i", str(media_path), "-f", "null", "-"]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    match = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", r.stderr)
+    r = _run_ffmpeg(cmd, timeout=30, capture_output=True)
+    stderr_text = r.stderr.decode("utf-8", errors="replace") if r.stderr else ""
+    match = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", stderr_text)
     if match:
         h, m, s = float(match.group(1)), float(match.group(2)), float(match.group(3))
         return h * 3600 + m * 60 + s
@@ -346,7 +493,6 @@ def _get_duration_ffmpeg(media_path: Path) -> float:
 
 def _create_fallback_segment(tmp_dir: Path, output: Path, audio_path: Path, w: int, h: int, fps: int, duration: float = 5.0):
     """生成纯黑色背景作为 fallback 视频片段"""
-    import subprocess
     cmd = [
         _get_ffmpeg_cmd(), "-y",
         "-f", "lavfi", "-i", f"color=c=0E0E1E:s={w}x{h}:d={duration}:r={fps}",
@@ -358,7 +504,7 @@ def _create_fallback_segment(tmp_dir: Path, output: Path, audio_path: Path, w: i
         "-shortest",
         str(output),
     ]
-    subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    _run_ffmpeg(cmd, timeout=60)
 
 
 # ──────────────────────────── 脚本 B-ROLL 关键词提取 ────────────────────────────
@@ -556,22 +702,13 @@ def collect_footage(keywords: list[str], config: dict, tmp_dir: Path, count_per_
 # ──────────────────────────── 视频合成 ────────────────────────────
 
 def check_ffmpeg():
-    """检查 FFmpeg 是否可用（支持系统 PATH 或 imageio-ffmpeg）"""
-    if shutil.which("ffmpeg") is None:
-        # 尝试 imageio-ffmpeg 内置的 ffmpeg
-        try:
-            import imageio_ffmpeg
-            global FFMPEG_BIN, _FFMPEG_BIN
-            FFMPEG_BIN = imageio_ffmpeg.get_ffmpeg_exe()
-            # 设置环境变量让 subprocess 能找到 ffmpeg
-            os.environ["PATH"] += os.pathsep + str(Path(FFMPEG_BIN).parent)
-            console.print(f"[dim]使用 imageio-ffmpeg 内置: {Path(FFMPEG_BIN).name}[/dim]")
-            return
-        except ImportError:
-            pass
-
+    """检查 FFmpeg 是否可用（使用与 _get_ffmpeg_cmd 相同的三层兜底逻辑）"""
+    try:
+        cmd = _get_ffmpeg_cmd()
+        console.print(f"[dim]FFmpeg: {Path(cmd).name}[/dim]")
+    except RuntimeError as e:
+        console.print(f"[bold red]未找到 FFmpeg！[/bold red]\n{e}\n")
         console.print(
-            "[bold red]未找到 FFmpeg！[/bold red]\n"
             "请安装 FFmpeg 并加入 PATH：\n"
             "  Windows: pip install imageio-ffmpeg\n"
             "  或下载: https://ffmpeg.org/download.html"
@@ -580,21 +717,8 @@ def check_ffmpeg():
 
 
 def get_audio_duration(audio_path: Path) -> float:
-    """获取音频时长（秒）"""
-    try:
-        from pydub import AudioSegment
-        audio = AudioSegment.from_file(str(audio_path))
-        return len(audio) / 1000.0
-    except Exception:
-        # 备用方案：用 moviepy
-        try:
-            from moviepy.editor import AudioFileClip
-            clip = AudioFileClip(str(audio_path))
-            dur = clip.duration
-            clip.close()
-            return dur
-        except Exception:
-            return 300.0  # 默认5分钟
+    """获取音频时长（秒），直接用 ffmpeg 不需要 ffprobe"""
+    return _get_duration_ffmpeg(audio_path)
 
 
 def compose_video(
@@ -857,8 +981,9 @@ def run_compose(channel: str, topic_id: str, config: dict, no_update_status: boo
         keywords = extract_broll_keywords(script_content)
         console.print(f"[dim]B-ROLL 关键词: {keywords[:5]}[/dim]")
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = Path(tmp_dir)
+        tmp_path = _get_project_temp_dir() / f"footage_{topic_id}"
+        tmp_path.mkdir(parents=True, exist_ok=True)
+        try:
             footage_files = collect_footage(keywords, config, tmp_path)
 
             compose_video(
@@ -872,10 +997,13 @@ def run_compose(channel: str, topic_id: str, config: dict, no_update_status: boo
                 output_path=output_path,
                 thumbnail_path=thumbnail_path,
             )
+        finally:
+            shutil.rmtree(str(tmp_path), ignore_errors=True)
 
     if not no_update_status:
-        update_topic_status(channel, topic_id, "scheduled")
-        console.print("[dim]选题状态已更新: producing → scheduled[/dim]")
+        # S2-1 状态机：合成完成 = ready（成片就绪待发布），不再错标为 scheduled
+        update_topic_status(channel, topic_id, "ready")
+        console.print("[dim]选题状态已更新: producing → ready（成片就绪，待发布）[/dim]")
 
     console.print("\n[dim]下一步: 运行 upload.py 上传到 YouTube[/dim]")
     return output_path

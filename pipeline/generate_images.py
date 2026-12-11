@@ -50,11 +50,11 @@ DEFAULT_SILICONFLOW_MODEL = "black-forest-labs/FLUX.1-schnell"
 # ─────────────────────────── 脚本解析 ───────────────────────────
 
 SEGMENT_HEADER = re.compile(
-    r"^\[(HOOK|SEGMENT\s*\d*|CTA)[^\]]*\]",
+    r"^\**\[(HOOK|SEGMENT\s*\d*|CTA)[^\]]*\]\**",
     re.IGNORECASE,
 )
-VISUAL_LINE = re.compile(r"^画面[：:]\s*(.+)", re.IGNORECASE)
-NARRATION_LINE = re.compile(r"^旁白[：:]\s*(.+)", re.IGNORECASE)
+VISUAL_LINE = re.compile(r"^\**画面[：:]\**\s*(.+)", re.IGNORECASE)
+NARRATION_LINE = re.compile(r"^\**旁白[：:]\**\s*(.+)", re.IGNORECASE)
 
 
 def parse_storyboard(script_content: str) -> list[dict]:
@@ -89,7 +89,7 @@ def parse_storyboard(script_content: str) -> list[dict]:
         hdr = SEGMENT_HEADER.match(stripped)
         if hdr:
             _flush()
-            full_label = stripped.lstrip("[").split("]")[0].strip()
+            full_label = stripped.strip("*").lstrip("[").split("]")[0].strip()
             current_label = full_label
             current_narration_lines = []
             current_visual = ""

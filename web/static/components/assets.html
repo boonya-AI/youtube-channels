@@ -1,0 +1,27 @@
+<!-- ════════════════ 素材资产：图片/音频/脚本（只读扫描） ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+      <div class="module-title">素材资产</div>
+      <div class="module-sub">各频道产出的脚本、图片、音频、成片。v1 只读扫描，不修改文件。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadAssets()">刷新</button>
+    </div>
+  </div>
+
+  <div class="glass panel">
+    <div class="panel-title">资产清单</div>
+    <div class="filter-bar">
+      <select id="assetKindFilter" onchange="loadAssets()">
+        <option value="">全部类型</option>
+        <option value="scripts">脚本</option>
+        <option value="images">图片</option>
+        <option value="audio">音频</option>
+        <option value="videos">成片</option>
+      </select>
+    </div>
+    <div id="assetsList" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+    <div class="section-note">素材按频道隔离存放于 <code>channels/{频道}/</code> 下的 scripts / images / audio / videos 目录。统一上传与跨频道复用将在 v2 建设。</div>
+  </div>
+</div>

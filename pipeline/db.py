@@ -23,6 +23,21 @@ from typing import Optional
 
 import yaml
 
+# ─── 内容生命周期状态（产品规划 6.2）───
+# pending → scripting → producing → ready → scheduled → published
+STATUS_PENDING   = "pending"
+STATUS_SCRIPTING = "scripting"
+STATUS_PRODUCING = "producing"
+STATUS_READY     = "ready"       # 成片就绪，待发布（阶段二新增）
+STATUS_SCHEDULED = "scheduled"   # 已排期
+STATUS_PUBLISHED = "published"
+
+STATUS_FLOW = [
+    STATUS_PENDING, STATUS_SCRIPTING, STATUS_PRODUCING,
+    STATUS_READY, STATUS_SCHEDULED, STATUS_PUBLISHED,
+]
+VALID_STATUSES = set(STATUS_FLOW)
+
 ROOT = Path(__file__).parent.parent
 DB_DIR = ROOT / "data"
 DB_PATH = DB_DIR / "youtube_channels.db"
@@ -107,7 +122,9 @@ class Database:
                 status      TEXT NOT NULL DEFAULT 'running',  -- running / success / failed
                 started_at  TEXT NOT NULL,
                 finished_at TEXT NOT NULL DEFAULT '',
-                error       TEXT NOT NULL DEFAULT ''
+                error       TEXT NOT NULL DEFAULT '',
+                retry_count INTEGER NOT NULL DEFAULT 0,       -- 失败重试次数（S2-4）
+                failed_step TEXT NOT NULL DEFAULT ''           -- 失败所在步骤（S2-4）
             );
 
             CREATE INDEX IF NOT EXISTS idx_pipeline_runs_channel
@@ -122,8 +139,33 @@ class Database:
 
             CREATE INDEX IF NOT EXISTS idx_run_logs_run_id
                 ON pipeline_run_logs(run_id);
+
+            -- 发布排期（阶段三 S3-1）
+            CREATE TABLE IF NOT EXISTS publish_schedule (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic_id      TEXT NOT NULL,
+                channel       TEXT NOT NULL,
+                scheduled_at  TEXT NOT NULL,              -- ISO 8601 本地时间
+                status        TEXT NOT NULL DEFAULT 'scheduled',  -- scheduled/published/failed/cancelled
+                video_id      TEXT NOT NULL DEFAULT '',
+                published_at  TEXT NOT NULL DEFAULT '',
+                error         TEXT NOT NULL DEFAULT '',
+                created_at    TEXT NOT NULL DEFAULT '',
+                UNIQUE(topic_id, channel)
+            );
+            CREATE INDEX IF NOT EXISTS idx_publish_schedule_time
+                ON publish_schedule(status, scheduled_at);
         """)
+        # 旧库补列（CREATE TABLE IF NOT EXISTS 不会为已存在的表加列）
+        self._ensure_column("pipeline_runs", "retry_count", "INTEGER NOT NULL DEFAULT 0")
+        self._ensure_column("pipeline_runs", "failed_step", "TEXT NOT NULL DEFAULT ''")
         self._conn.commit()
+
+    def _ensure_column(self, table: str, column: str, ddl: str) -> None:
+        """为已存在的表补充缺失列（幂等）。"""
+        cols = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
     # ─── 自动迁移 ───
 
@@ -199,6 +241,38 @@ class Database:
                 (channel,)
             ).fetchall()
         return [self._row_to_dict(r) for r in rows]
+
+    def list_content(self, channel: str = "", status: str = "",
+                     keyword: str = "", limit: int = 200) -> list[dict]:
+        """
+        统一内容查询（S2-2）：跨频道/单频道，按状态与关键词筛选。
+        基于 topics 表，附加产物存在性，供内容中心「视频库」使用。
+        """
+        sql = "SELECT * FROM topics WHERE 1=1"
+        args: list = []
+        if channel:
+            sql += " AND channel=?"
+            args.append(channel)
+        if status and status != "all":
+            if status not in VALID_STATUSES:
+                return []
+            sql += " AND status=?"
+            args.append(status)
+        if keyword:
+            kw = f"%{keyword}%"
+            sql += " AND (topic LIKE ? OR hook LIKE ?)"
+            args.extend([kw, kw])
+        sql += " ORDER BY estimated_virality DESC LIMIT ?"
+        args.append(limit)
+        rows = self._conn.execute(sql, args).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    @staticmethod
+    def normalize_status(status: str) -> str:
+        """校验状态值，非法状态抛 ValueError。"""
+        if status not in VALID_STATUSES:
+            raise ValueError(f"非法状态 {status!r}，合法值：{', '.join(STATUS_FLOW)}")
+        return status
 
     def get_topic(self, channel: str, topic_id: str) -> Optional[dict]:
         """获取单个选题"""
@@ -324,11 +398,21 @@ class Database:
         self._conn.commit()
         return cursor.lastrowid
 
-    def finish_pipeline_run(self, run_id: int, status: str = "success", error: str = ""):
-        """结束一次 pipeline 执行记录"""
+    def finish_pipeline_run(self, run_id: int, status: str = "success",
+                            error: str = "", failed_step: str = ""):
+        """结束一次 pipeline 执行记录（失败时记 failed_step 供重试定位）"""
         self._conn.execute(
-            "UPDATE pipeline_runs SET status=?, finished_at=?, error=? WHERE id=?",
-            (status, datetime.now().isoformat(), error, run_id)
+            """UPDATE pipeline_runs
+               SET status=?, finished_at=?, error=?, failed_step=?
+               WHERE id=?""",
+            (status, datetime.now().isoformat(), error, failed_step, run_id)
+        )
+        self._conn.commit()
+
+    def increment_run_retry(self, run_id: int) -> None:
+        """累加重试次数"""
+        self._conn.execute(
+            "UPDATE pipeline_runs SET retry_count=retry_count+1 WHERE id=?", (run_id,)
         )
         self._conn.commit()
 
@@ -340,15 +424,94 @@ class Database:
         )
         self._conn.commit()
 
-    def list_recent_runs(self, channel: str, limit: int = 20) -> list[dict]:
-        """获取最近的 pipeline 执行记录"""
+    def list_recent_runs(self, channel: str = "", limit: int = 20,
+                         status_filter: str = "") -> list[dict]:
+        """获取最近的 pipeline 执行记录。channel 为空=跨频道聚合（S2-4）。"""
+        sql = "SELECT * FROM pipeline_runs WHERE 1=1"
+        args: list = []
+        if channel:
+            sql += " AND channel=?"
+            args.append(channel)
+        if status_filter and status_filter != "all":
+            sql += " AND status=?"
+            args.append(status_filter)
+        sql += " ORDER BY started_at DESC LIMIT ?"
+        args.append(limit)
+        rows = self._conn.execute(sql, args).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            logs = self._conn.execute(
+                "SELECT text FROM pipeline_run_logs WHERE run_id=? ORDER BY id DESC LIMIT 3",
+                (d["id"],)
+            ).fetchall()
+            d["recent_logs"] = [x["text"] for x in reversed(logs)]
+            result.append(d)
+        return result
+
+    # ─── 发布排期（阶段三 S3-1） ───
+
+    def add_schedule(self, channel: str, topic_id: str, scheduled_at: str) -> int:
+        """创建排期；同 topic+channel 唯一，重复则更新。"""
+        topic_id = topic_id.zfill(3)
+        now = datetime.now().isoformat()
+        self._conn.execute("""
+            INSERT INTO publish_schedule
+                (topic_id, channel, scheduled_at, status, created_at)
+            VALUES (?, ?, ?, 'scheduled', ?)
+            ON CONFLICT(topic_id, channel) DO UPDATE SET
+                scheduled_at=excluded.scheduled_at,
+                status='scheduled', error='', video_id='', published_at=''
+        """, (topic_id, channel, scheduled_at, now))
+        self._conn.commit()
+        row = self._conn.execute(
+            "SELECT id FROM publish_schedule WHERE topic_id=? AND channel=?",
+            (topic_id, channel)
+        ).fetchone()
+        return row["id"] if row else 0
+
+    def list_schedules(self, channel: str = "", status: str = "",
+                       limit: int = 100) -> list[dict]:
+        """排期列表，可跨频道。"""
+        sql = "SELECT * FROM publish_schedule WHERE 1=1"
+        args: list = []
+        if channel:
+            sql += " AND channel=?"
+            args.append(channel)
+        if status and status != "all":
+            sql += " AND status=?"
+            args.append(status)
+        sql += " ORDER BY scheduled_at ASC LIMIT ?"
+        args.append(limit)
+        return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
+
+    def get_due_schedules(self, before: str = "") -> list[dict]:
+        """取到期未发布的排期（供执行器消费；本期只留接口不自动执行）。"""
+        if not before:
+            before = datetime.now().isoformat()
         rows = self._conn.execute("""
-            SELECT * FROM pipeline_runs
-            WHERE channel=?
-            ORDER BY started_at DESC
-            LIMIT ?
-        """, (channel, limit)).fetchall()
+            SELECT * FROM publish_schedule
+            WHERE status='scheduled' AND scheduled_at<=?
+            ORDER BY scheduled_at ASC
+        """, (before,)).fetchall()
         return [dict(r) for r in rows]
+
+    def update_schedule(self, schedule_id: int, **fields) -> bool:
+        """更新排期字段（status/video_id/published_at/error/scheduled_at）。"""
+        allowed = {"status", "video_id", "published_at", "error", "scheduled_at"}
+        pairs = [(k, v) for k, v in fields.items() if k in allowed]
+        if not pairs:
+            return False
+        sql = "UPDATE publish_schedule SET " + ", ".join(f"{k}=?" for k, _ in pairs) + " WHERE id=?"
+        args = [v for _, v in pairs] + [schedule_id]
+        self._conn.execute(sql, args)
+        self._conn.commit()
+        return True
+
+    def delete_schedule(self, schedule_id: int) -> bool:
+        cursor = self._conn.execute("DELETE FROM publish_schedule WHERE id=?", (schedule_id,))
+        self._conn.commit()
+        return cursor.rowcount > 0
 
     # ─── YAML 导出（兼容/备份） ───
 

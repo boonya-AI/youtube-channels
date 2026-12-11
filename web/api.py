@@ -100,12 +100,152 @@ class PipelineFullRequest(BaseModel):
     schedule: bool = False
 
 
+class CreateChannelRequest(BaseModel):
+    name: str                       # 目录名，小写字母/数字/连字符
+    display_name: str = ""          # 显示名称
+    niche: str = ""                 # 细分赛道
+    language: str = "zh-TW"         # zh-TW / zh-CN / en
+
+
+class ScheduleRequest(BaseModel):
+    """发布排期请求（S3-2）"""
+    channel: str
+    topic_id: str
+    scheduled_at: str               # ISO 8601，如 2026-12-20T18:00:00
+
+
 # ═══════════════════════════════ REST API ═══════════════════════════════
 
 @app.get("/api/channels")
 def api_list_channels():
     """列出所有频道"""
     return _list_channels()
+
+
+def _channel_auth_status(channel: str) -> dict:
+    """频道授权状态（供频道管理 / 状态端点共用）"""
+    ch_dir = ROOT / "channels" / channel
+    config = _load_config(channel)
+    status = {
+        "credentials_uploaded": (ch_dir / "credentials.json").exists(),
+        "token_exists": (ch_dir / "token.json").exists(),
+        "channel_id": config.get("channel", {}).get("channel_id", ""),
+    }
+    if status["token_exists"]:
+        try:
+            from google.oauth2.credentials import Credentials
+            creds = Credentials.from_authorized_user_file(str(ch_dir / "token.json"))
+            status["token_valid"] = bool(creds.valid)
+            status["token_expired"] = bool(creds.expired) if creds else True
+        except Exception:
+            status["token_valid"] = False
+            status["token_expired"] = True
+    status["authorized"] = bool(status["token_valid"] and status["channel_id"])
+    return status
+
+
+@app.post("/api/channels", status_code=201)
+def api_create_channel(body: CreateChannelRequest):
+    """新建频道目录（独立凭据/token，实现频道隔离）"""
+    import re as _re
+    name = _re.sub(r"[^a-z0-9\-]", "", body.name.lower().strip())
+    if not name:
+        raise HTTPException(400, "频道标识只能包含小写字母、数字和连字符")
+    ch_dir = ROOT / "channels" / name
+    if ch_dir.exists():
+        raise HTTPException(409, f"频道 {name} 已存在")
+
+    ch_dir.mkdir(parents=True)
+    for sub in ("scripts", "images", "audio", "videos", "staging", "topics"):
+        (ch_dir / sub).mkdir(exist_ok=True)
+
+    template = ROOT / "template" / "config.yaml"
+    if template.exists():
+        cfg = yaml.safe_load(template.read_text(encoding="utf-8")) or {}
+    else:
+        cfg = {}
+    cfg.setdefault("channel", {})
+    cfg["channel"].update({
+        "name": body.display_name or name,
+        "niche": body.niche or name,
+        "language": body.language,
+        "channel_id": "",
+    })
+    (ch_dir / "config.yaml").write_text(
+        yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    return {"ok": True, "name": name, "display_name": cfg["channel"]["name"],
+            "auth": _channel_auth_status(name)}
+
+
+@app.get("/api/channels/{channel}/detail")
+def api_channel_detail(channel: str):
+    """频道详情：配置 + 授权状态 + 内容/产物统计"""
+    ch_dir = ROOT / "channels" / channel
+    if not ch_dir.exists() or not (ch_dir / "config.yaml").exists():
+        raise HTTPException(404, f"频道 {channel} 不存在")
+
+    cfg = _load_config(channel)
+    from db import get_db
+    stats = get_db().get_topic_stats(channel)
+
+    def _count(dirname: str, pattern: str = "*") -> int:
+        p = ch_dir / dirname
+        return len(list(p.glob(pattern))) if p.exists() else 0
+
+    return {
+        "name": channel,
+        "display_name": cfg.get("channel", {}).get("name", channel),
+        "handle": cfg.get("channel", {}).get("handle", ""),
+        "niche": cfg.get("channel", {}).get("niche", ""),
+        "language": cfg.get("channel", {}).get("language", ""),
+        "auth": _channel_auth_status(channel),
+        "topics": stats,
+        "assets": {
+            "scripts": _count("scripts"),
+            "images": _count("images"),
+            "audio": _count("audio"),
+            "videos": _count("videos", "*.mp4"),
+        },
+    }
+
+
+def _content_rows(channel: Optional[str], status: Optional[str],
+                  keyword: Optional[str]) -> list[dict]:
+    """统一内容查询（S2-2）：附加产物存在性与视频链接。"""
+    from db import get_db
+    db = get_db()
+    channels = [channel] if channel else [c["name"] for c in _list_channels()]
+    rows = []
+    for ch in channels:
+        videos_dir = ROOT / "channels" / ch / "videos"
+        for t in db.list_content(ch, status or "", keyword or ""):
+            tid = t.get("id", "")
+            vid = t.get("video_id", "")
+            rows.append({
+                **t,
+                "channel": ch,
+                "has_video": (videos_dir / f"{tid}.mp4").exists(),
+                "video_url": f"https://www.youtube.com/watch?v={vid}" if vid else "",
+            })
+    rows.sort(key=lambda r: (r.get("views", 0) or 0, r.get("id", "")), reverse=True)
+    return rows
+
+
+@app.get("/api/videos")
+def api_list_videos(channel: Optional[str] = Query(None),
+                    status: Optional[str] = Query(None),
+                    keyword: Optional[str] = Query(None)):
+    """内容中心视频库：跨频道汇总 + 状态/关键词筛选（S2-2）。"""
+    return _content_rows(channel, status, keyword)
+
+
+@app.get("/api/content")
+def api_list_content(channel: Optional[str] = Query(None),
+                     status: Optional[str] = Query(None),
+                     keyword: Optional[str] = Query(None)):
+    """统一内容项查询（S2-2），与 /api/videos 同语义。"""
+    return _content_rows(channel, status, keyword)
 
 
 @app.get("/api/channels/{channel}/config")
@@ -403,8 +543,8 @@ async def api_pipeline_status(channel: str, topic_id: Optional[str] = Query(""))
 @app.post("/api/pipeline/full")
 async def api_run_full_pipeline(body: PipelineFullRequest):
     """执行全流程 6 步（SSE 流式返回日志）"""
-    steps = ["topics", "script", "audio", "images", "video", "upload", "analytics"]
-    step_names = ["💡 检查/生成选题", "📝 生成脚本", "🎙️ TTS 配音", "🖼️ 生成分镜图片", "🎬 视频合成", "⬆️ 上传 YouTube", "📊 数据追踪"]
+    steps = ["topics", "script", "images", "audio", "video", "upload", "analytics"]
+    step_names = ["💡 检查/生成选题", "📝 生成脚本", "🖼️ 生成分镜图片", "🎙️ TTS 配音", "🎬 视频合成", "⬆️ 上传 YouTube", "📊 数据追踪"]
 
     async def event_stream():
         loop = asyncio.get_event_loop()
@@ -412,9 +552,45 @@ async def api_run_full_pipeline(body: PipelineFullRequest):
         topic_id = body.topic_id
         error_occurred = False
 
+        # ── 断点续跑：检测已完成的步骤，跳过它们 ──
+        from state import PipelineState, get_step_def
+        if topic_id:
+            state = PipelineState(body.channel, topic_id)
+            skipped_steps = []
+            for s in steps:
+                if s == "topics":
+                    # topics 是全局步骤，检查 pending 是否充足
+                    pending = [t for t in _load_topics(body.channel) if t.get("status") == "pending"]
+                    if len(pending) >= 5:
+                        skipped_steps.append(s)
+                elif state.get_step_status(s) == "done":
+                    skipped_steps.append(s)
+                else:
+                    break  # 遇到第一个未完成的，从这里开始
+            if skipped_steps:
+                yield _sse_event("log", {"text": "\n⏭️ 断点续跑：跳过已完成的步骤"})
+                for s in skipped_steps:
+                    sd = get_step_def(s)
+                    yield _sse_event("log", {"text": f"  ✅ {sd['emoji']} {sd['name']} — 已完成，跳过"})
+        else:
+            skipped_steps = []
+        # ── 断点续跑结束 ──
+
         for i, step in enumerate(steps):
             if error_occurred:
                 break
+
+            # 跳过已完成步骤
+            if step in skipped_steps:
+                # topics 步骤跳过后仍需自动选最优选题
+                if step == "topics" and not topic_id:
+                    topics = _load_topics(body.channel)
+                    pending = [t for t in topics if t.get("status") == "pending"]
+                    if pending:
+                        best = max(pending, key=lambda t: t.get("estimated_virality", 0))
+                        topic_id = best["id"]
+                        yield _sse_event("log", {"text": f"📌 自动选择选题: {topic_id} — {best.get('topic', '')}"})
+                continue
 
             yield _sse_event("log", {"text": f"\n{'─' * 50}"})
             yield _sse_event("log", {"text": f"▶ Step {i+1}: {step_names[i]}"})
@@ -527,7 +703,7 @@ def _video_duration(channel: str, topic_id: str) -> float:
 
 
 @app.get("/api/channels/{channel}/videos")
-def api_list_videos(channel: str):
+def api_channel_videos(channel: str):
     """
     获取频道的视频列表（聚合文件系统 + db 元数据 + 缩略图 + 质量报告）。
     即使没有生成视频，也返回选题的"待生产"状态，方便统一管理。
@@ -649,6 +825,150 @@ def api_thumbnail_select(channel: str, topic_id: str, body: ThumbnailSelectReque
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "选择失败"))
     return result
+
+# ═══════════════════════════════ 生产中心 · 任务队列（S2-4） ═══════════════════════════════
+
+@app.get("/api/pipeline/runs")
+def api_pipeline_runs(channel: Optional[str] = Query(None),
+                      status: Optional[str] = Query(None),
+                      limit: int = Query(50)):
+    """跨频道流水线执行记录 + 失败步，供任务队列使用。"""
+    from db import get_db
+    return get_db().list_recent_runs(channel or "", limit, status or "")
+
+
+# ═══════════════════════════════ 发布中心 · 排期（S3-2） ═══════════════════════════════
+
+def _parse_iso(value: str) -> str:
+    """校验并规范化 ISO 8601 时间字符串。"""
+    from datetime import datetime
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        raise HTTPException(400, f"时间格式非法，应为 ISO 8601（如 2026-12-20T18:00:00）: {value}")
+    # 不允许过去时间（容差 1 分钟）
+    if dt.replace(tzinfo=None) < datetime.now().replace(tzinfo=None) - __import__("datetime").timedelta(minutes=1):
+        raise HTTPException(400, "排期时间不能早于当前时间")
+    return dt.replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+@app.get("/api/publish/schedules")
+def api_list_schedules(channel: Optional[str] = Query(None),
+                       status: Optional[str] = Query(None)):
+    from db import get_db
+    return get_db().list_schedules(channel or "", status or "")
+
+
+@app.post("/api/publish/schedule", status_code=201)
+def api_create_schedule(body: ScheduleRequest):
+    """创建排期（结构化，S3-2）。"""
+    from db import get_db
+    db = get_db()
+    topic = db.get_topic(body.channel, body.topic_id)
+    if not topic:
+        raise HTTPException(404, f"选题 {body.topic_id} 不存在于频道 {body.channel}")
+    scheduled_at = _parse_iso(body.scheduled_at)
+    sid = db.add_schedule(body.channel, body.topic_id, scheduled_at)
+    return {"ok": True, "id": sid, "channel": body.channel,
+            "topic_id": body.topic_id.zfill(3), "scheduled_at": scheduled_at,
+            "status": "scheduled", "notice": "排期已创建；本期为能力建设，不自动执行发布"}
+
+
+@app.delete("/api/publish/schedule/{schedule_id}")
+def api_delete_schedule(schedule_id: int):
+    from db import get_db
+    if not get_db().delete_schedule(schedule_id):
+        raise HTTPException(404, f"排期 #{schedule_id} 不存在")
+    return {"ok": True, "id": schedule_id}
+
+
+# ═══════════════════════════════ 数据中心 · Analytics 汇总（S4-1） ═══════════════════════════════
+
+@app.get("/api/analytics/summary")
+def api_analytics_summary(channel: Optional[str] = Query(None)):
+    """
+    跨频道数据聚合。指标口径与 verify_youtube.py 一致；
+    CTR 按用户决策固定为 null（API 能力边界）。
+    """
+    from db import get_db
+    db = get_db()
+    channels = [channel] if channel else [c["name"] for c in _list_channels()]
+    total_views = total_likes = total_comments = 0
+    per_channel = []
+    for ch in channels:
+        channel_views = 0
+        error = ""
+        try:
+            from db import get_db
+            # 播放量来自已回流的 topics.views（历史/真实数据）；
+            # 更细的观看时长由 verify_youtube.py 拉取，接口层拿不到时留空。
+            channel_views = sum(
+                (t.get("views", 0) or 0) for t in get_db().list_topics(ch)
+            )
+        except Exception as e:
+            error = str(e)
+        total_views += channel_views
+        per_channel.append({
+            "channel": ch,
+            "views": channel_views,
+            "likes": 0,              # 未回流到库，留空
+            "comments": 0,           # 未回流到库，留空
+            "average_view_duration": "—",
+            "average_view_percentage": "—",
+            "ctr": None,             # 决策：CTR 留空
+            "error": error,
+        })
+    return {
+        "total_views": total_views,
+        "total_likes": total_likes,
+        "total_comments": total_comments,
+        "ctr": None,
+        "per_channel": per_channel,
+        "note": "CTR 字段留空（YouTube Analytics API 不提供 impressions/CTR 指标）",
+    }
+
+
+# ═══════════════════════════════ 素材资产 · 只读扫描（S4-3） ═══════════════════════════════
+
+@app.get("/api/assets/list")
+def api_assets_list(channel: Optional[str] = Query(None),
+                    kind: Optional[str] = Query(None),
+                    limit: int = Query(200)):
+    """扫描 channels/{ch}/ 下的产物目录，返回资产清单（只读）。"""
+    channels = [channel] if channel else [c["name"] for c in _list_channels()]
+    KIND_DIRS = {
+        "scripts": ("scripts", "*.md"),
+        "images": ("images", "*.jpg"),
+        "audio": ("audio", "*.mp3"),
+        "videos": ("videos", "*.mp4"),
+    }
+    kinds = [kind] if kind in KIND_DIRS else list(KIND_DIRS)
+    assets = []
+    for ch in channels:
+        ch_dir = ROOT / "channels" / ch
+        for k in kinds:
+            dirname, pattern = KIND_DIRS[k]
+            base = ch_dir / dirname
+            if not base.exists():
+                continue
+            files = list(base.glob(pattern)) + (
+                list((ch_dir / "images").rglob("*.jpg")) if k == "images" else []
+            )
+            seen = set()
+            for f in files:
+                if f in seen:
+                    continue
+                seen.add(f)
+                try:
+                    mtime = __import__("datetime").datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")
+                    size_kb = round(f.stat().st_size / 1024, 1)
+                except OSError:
+                    mtime, size_kb = "", 0
+                assets.append({"channel": ch, "kind": k, "name": f.name,
+                               "path": str(f.relative_to(ROOT)),
+                               "size_kb": size_kb, "modified_at": mtime})
+    assets.sort(key=lambda a: a.get("modified_at", ""), reverse=True)
+    return assets[:limit]
 
 
 # ═══════════════════════════════ 配置管理 API ═══════════════════════════════
@@ -967,7 +1287,11 @@ def api_youtube_auth_start(channel: str):
     state_dir.mkdir(exist_ok=True)
     state_file = state_dir / f"{state}.json"
     with open(state_file, "w", encoding="utf-8") as f:
-        json.dump({"channel": channel, "credentials_file": str(credentials_file)}, f)
+        json.dump({
+            "channel": channel,
+            "credentials_file": str(credentials_file),
+            "code_verifier": getattr(flow, "code_verifier", None),  # PKCE: 回调换取 token 时必须还原
+        }, f)
 
     return {"auth_url": auth_url, "state": state}
 
@@ -1004,6 +1328,11 @@ async def api_youtube_auth_callback(state: str, code: str = Query(...), error: s
             redirect_uri=redirect_uri,
             state=state,
         )
+
+        # PKCE: 还原授权时生成的 code_verifier，否则报 invalid_grant: Missing code verifier
+        saved_verifier = state_data.get("code_verifier")
+        if saved_verifier:
+            flow.code_verifier = saved_verifier
 
         flow.fetch_token(code=code)
         creds = flow.credentials

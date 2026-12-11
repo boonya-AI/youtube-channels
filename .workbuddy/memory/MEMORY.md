@@ -4,12 +4,26 @@
 
 **类型**：YouTube 多频道矩阵自动化内容生产系统  
 **语言**：Python，面向台湾繁体中文科普频道  
-**状态**：完整实现（截至 2026-04-17）
+**状态**：完整实现，001/002/004 均已生成 MP4（截至 2026-06-04）
+
+### compose_video.py 关键坑（2026-06-04 确认）
+- **禁止出现重复函数名**：Python 会静默覆盖，修改全部无效。文件里曾有两个 `_get_ffmpeg_cmd()`
+- **_FFMPEG_HARDCODED** 必须在模块顶部 ROOT 附近定义（硬编码绝对路径，uvicorn 子进程中 imageio_ffmpeg 不可靠）
+- **load_shot_images()** 需过滤 <1KB 损坏文件，同编号只保留最大文件
+- **load_topic()** 需动态加 pipeline_dir 到 sys.path（db.py 在 pipeline/ 不在根目录）
+- **visual_prompt 为空** 是常见问题：LLM 把画面 prompt 混在 narration 的 `**画面：**` 后面，需正则提取
+
+### 图片生成（2026-06-04 更新）
+- Pollinations.ai 已返回 **402 Payment Required**（不再免费）
+- SiliconFlow API Key 需更新（当前 Key 返回 401）
+- 应急方案：`fix_004_placeholder.py` 用 ffmpeg 生成纯色占位图
+
 
 ### 技术栈
 - AI 脚本生成：Anthropic Claude API
-- TTS：支持 ElevenLabs / OpenAI / Azure，config.yaml 切换
-- 视频合成：moviepy + FFmpeg
+- TTS：Edge-TTS（免费）+ ffmpeg concat 合并（不用 pydub，因它需要 ffprobe）
+- 视频合成：ffmpeg concat + subprocess（不用 moviepy/pydub，避免 ffprobe 依赖）
+- 临时文件：统一放在 `ROOT/temp/` 下，不污染系统 Temp
 - 素材：Pexels + Pixabay API
 - 上传：YouTube Data API v3 + OAuth2
 - 终端美化：rich

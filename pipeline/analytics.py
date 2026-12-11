@@ -44,22 +44,22 @@ def load_topics(channel: str) -> list[dict]:
 
 # ──────────────────────────── YouTube API 数据拉取 ────────────────────────────
 
-def get_youtube_service(channel: str, config: dict):
-    """获取 YouTube API 服务（只读权限）"""
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+]
+
+
+def get_credentials(channel: str, config: dict):
+    """加载/刷新 OAuth 凭据，Data API 和 Analytics API 共用"""
     try:
         from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
         from google_auth_oauthlib.flow import InstalledAppFlow
-        from googleapiclient.discovery import build
     except ImportError:
         console.print("[red]❌ 缺少 Google API 依赖: pip install google-api-python-client google-auth-oauthlib[/red]")
         sys.exit(1)
-
-    SCOPES = [
-        "https://www.googleapis.com/auth/youtube.upload",
-        "https://www.googleapis.com/auth/youtube.readonly",
-        "https://www.googleapis.com/auth/yt-analytics.readonly",
-    ]
 
     channel_dir = ROOT / "channels" / channel
     credentials_file = channel_dir / config.get("channel", {}).get("credentials_file", "credentials.json")
@@ -81,7 +81,77 @@ def get_youtube_service(channel: str, config: dict):
         with open(token_file, "w") as f:
             f.write(creds.to_json())
 
-    return build("youtube", "v3", credentials=creds)
+    return creds
+
+
+def get_youtube_service(channel: str, config: dict):
+    """获取 YouTube Data API 服务"""
+    from googleapiclient.discovery import build
+    return build("youtube", "v3", credentials=get_credentials(channel, config))
+
+
+def get_analytics_service(channel: str, config: dict):
+    """获取 YouTube Analytics API 服务（报表接口，拿 CTR/观看时长/留存）"""
+    from googleapiclient.discovery import build
+    return build("youtubeAnalytics", "v2", credentials=get_credentials(channel, config))
+
+
+# Analytics 报表可用指标（经真实 API 验证）
+# 注意: impressions / impressionsClickThroughRate(CTR) 在 YouTube Analytics API 不受支持，
+#       无 impressions 数据时 CTR 无从获取；能稳定拿到的是观看时长相关指标。
+ANALYTICS_METRICS = "views,averageViewDuration,averageViewPercentage,estimatedMinutesWatched"
+ANALYTICS_START_DATE = "2020-01-01"  # 长区间兜底：短区间在稀疏数据下会被 API 判为 not supported
+
+
+def fetch_engagement_stats(analytics, video_ids: list[str], days: int = 0) -> dict[str, dict]:
+    """按视频拉取平均观看时长/观看百分比等指标。
+
+    设计理念：拿不到就留空（返回空 dict 或字段为 None），绝不抛异常中断主流程。
+    CTR 因 API 不支持 impressions 指标而无法获取，字段恒为 None（留空）。
+    """
+    if not video_ids or analytics is None:
+        return {}
+
+    end = datetime.now().date() - timedelta(days=2)  # Analytics 数据有延迟，end 前推 2 天
+    result: dict[str, dict] = {}
+
+    try:
+        resp = analytics.reports().query(
+            ids="channel==MINE",
+            startDate=ANALYTICS_START_DATE,
+            endDate=end.isoformat(),
+            metrics=ANALYTICS_METRICS,
+            dimensions="video",
+            filters="video==" + ",".join(video_ids),
+            sort="-views",
+            maxResults=50,
+        ).execute()
+
+        headers = [h.get("name", "") for h in resp.get("columnHeaders", [])]
+        for row in resp.get("rows", []):
+            d = dict(zip(headers, row))
+            vid = d.get("video")
+            if not vid:
+                continue
+            def _num(key, cast=float):
+                v = d.get(key)
+                if v is None or v == "":
+                    return None
+                try:
+                    return cast(v)
+                except (ValueError, TypeError):
+                    return None
+
+            result[vid] = {
+                "ctr": None,  # API 不支持 impressions，CTR 无法获取，留空
+                "avg_view_sec": _num("averageViewDuration", int),
+                "avg_view_pct": round(_num("averageViewPercentage"), 1) if _num("averageViewPercentage") is not None else None,
+                "watch_minutes": _num("estimatedMinutesWatched", int),
+            }
+    except Exception as e:
+        console.print(f"[yellow]  ⚠ Analytics 报表拉取失败，相关字段留空: {e}[/yellow]")
+
+    return result
 
 
 def fetch_video_stats(youtube, video_ids: list[str]) -> dict[str, dict]:
@@ -186,6 +256,12 @@ def run_daily_report(channel: str, config: dict, use_mock: bool = False) -> dict
     else:
         youtube = get_youtube_service(channel, config)
         stats = fetch_video_stats(youtube, video_ids)
+        # Analytics 报表：CTR/平均观看时长，拿不到就留空，不影响主流程
+        analytics = get_analytics_service(channel, config)
+        engagement = fetch_engagement_stats(analytics, video_ids)
+        for vid, metrics in engagement.items():
+            if vid in stats:
+                stats[vid].update(metrics)
 
     if not stats:
         console.print("[yellow]未获取到数据[/yellow]")
@@ -198,16 +274,24 @@ def run_daily_report(channel: str, config: dict, use_mock: bool = False) -> dict
     table.add_column("播放量", justify="right", width=10)
     table.add_column("点赞", justify="right", width=8)
     table.add_column("留言", justify="right", width=8)
+    table.add_column("平均观看", justify="right", width=10)
+    table.add_column("观看比例", justify="right", width=10)
 
     for vid_id, s in sorted(stats.items(), key=lambda x: x[1]["views"], reverse=True):
         views = s["views"]
         views_color = "bold red" if views >= 100000 else "green" if views >= 10000 else "white"
+        avg_sec = s.get("avg_view_sec")
+        avg_str = f"{avg_sec // 60}:{avg_sec % 60:02d}" if avg_sec is not None else "—"
+        avg_pct = s.get("avg_view_pct")
+        pct_str = f"{avg_pct}%" if avg_pct is not None else "—"
         table.add_row(
             s["title"][:30],
             s["published_at"],
             f"[{views_color}]{views:,}[/{views_color}]",
             f"{s['likes']:,}",
             f"{s['comments']:,}",
+            avg_str,
+            pct_str,
         )
 
     console.print(table)
@@ -303,16 +387,20 @@ def generate_weekly_report(channel: str, config: dict) -> Path:
         "",
         "## 🎥 各视频数据",
         "",
-        "| 标题 | 总播放量 | 本周新增 | 点赞 | 留言 |",
-        "|------|----------|----------|------|------|",
+        "| 标题 | 总播放量 | 本周新增 | 点赞 | 留言 | 平均观看 | 观看比例 |",
+        "|------|----------|----------|------|------|----------|----------|",
     ]
 
     for vid_id, s in sorted(latest_stats.items(), key=lambda x: x[1].get("views", 0), reverse=True):
         delta = weekly_delta.get(vid_id, 0)
         delta_str = f"+{delta:,}" if delta >= 0 else f"{delta:,}"
+        avg_sec = s.get("avg_view_sec")
+        avg_str = f"{avg_sec // 60}:{avg_sec % 60:02d}" if avg_sec is not None else "—"
+        avg_pct = s.get("avg_view_pct")
+        pct_str = f"{avg_pct}%" if avg_pct is not None else "—"
         lines.append(
             f"| {s.get('title', '')[:25]} | {s.get('views', 0):,} | {delta_str} | "
-            f"{s.get('likes', 0):,} | {s.get('comments', 0):,} |"
+            f"{s.get('likes', 0):,} | {s.get('comments', 0):,} | {avg_str} | {pct_str} |"
         )
 
     lines += [

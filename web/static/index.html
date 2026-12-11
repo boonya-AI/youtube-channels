@@ -9,18 +9,19 @@
 <body>
     <!-- Toast容器 -->
     <div id="toasts" class="toast-container"></div>
-    
-    <!-- 导航栏容器 -->
+
+    <!-- 顶部导航容器 -->
     <div id="nav-container"></div>
-    
-    <!-- Tab导航容器 -->
-    <div id="tabnav-container"></div>
-    
-    <!-- 主内容容器 -->
-    <div id="main-container" class="layout">
-        <div id="tab-content-container"></div>
+
+    <!-- 左侧菜单 + 右侧内容 -->
+    <div class="app-shell">
+        <aside id="sidebar-container" class="sidebar"></aside>
+        <main class="main-area">
+            <div id="subtab-container"></div>
+            <div id="tab-content-container"></div>
+        </main>
     </div>
-    
+
     <script src="/js/app.js"></script>
 </body>
 </html>

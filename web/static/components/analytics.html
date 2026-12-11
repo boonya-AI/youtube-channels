@@ -1,0 +1,26 @@
+<!-- ════════════════ 数据中心：频道/视频表现 ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+      <div class="module-title">数据中心</div>
+      <div class="module-sub">频道与视频表现、观看时长、周报。CTR 按决策留空（API 能力边界）。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadAnalytics()">刷新</button>
+      <button class="btn btn-secondary" onclick="window.open('/api/youtube/status/'+(currentChannel||'science-life'),'_blank')">授权状态</button>
+    </div>
+  </div>
+
+  <div class="grid-2" style="grid-template-columns:1fr">
+    <div class="glass panel">
+      <div class="panel-title">数据概览</div>
+      <div id="analyticsStats" class="kv-grid" style="color:var(--text-dim);font-size:13px;margin-bottom:16px">加载中...</div>
+      <div class="section-note">用 <code>python pipeline/verify_youtube.py --channel &lt;频道&gt;</code> 拉取真实数据（含 Analytics 观看时长）并回流。</div>
+    </div>
+  </div>
+
+  <div class="glass panel" style="margin-top:18px">
+    <div class="panel-title">频道表现</div>
+    <div id="analyticsList" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+  </div>
+</div>

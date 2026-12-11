@@ -1,0 +1,27 @@
+<!-- ════════════════ 生产中心 · 任务队列 ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+      <div class="module-title">任务队列</div>
+      <div class="module-sub">流水线执行记录与失败步重试。断点续跑三道防线已具备。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadTaskQueue()">刷新</button>
+      <button class="btn btn-primary" onclick="switchSubTab('pipeline')">去执行流水线</button>
+    </div>
+  </div>
+
+  <div class="glass panel">
+    <div class="panel-title">执行记录</div>
+    <div class="filter-bar">
+      <select id="queueStatusFilter" onchange="loadTaskQueue()">
+        <option value="">全部状态</option>
+        <option value="running">运行中</option>
+        <option value="success">成功</option>
+        <option value="failed">失败</option>
+      </select>
+    </div>
+    <div id="taskQueueList" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+    <div class="section-note">断点续跑：<code>run_daily.py --step N</code> 从指定步继续；上传幂等（已上传自动跳过）；产物落盘 + 文件兜底。</div>
+  </div>
+</div>

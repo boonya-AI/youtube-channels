@@ -1,0 +1,63 @@
+<!-- ════════════════ 发布中心：发布日历 + 排期 ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+      <div class="module-title">发布中心</div>
+      <div class="module-sub">发布排期与日历。当前为能力建设期：可创建排期，不启用无人值守自动发布。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadPublishing()">刷新</button>
+      <button class="btn btn-primary" onclick="showScheduleModal()">新建排期</button>
+    </div>
+  </div>
+
+  <div class="grid-2" style="grid-template-columns:2fr 1fr">
+    <div class="glass panel">
+      <div class="panel-title">发布日历</div>
+      <div class="row" style="border:none;padding-top:0">
+        <button class="btn btn-ghost" style="padding:4px 8px" onclick="calShift(-1)">‹ 上月</button>
+        <b id="calTitle" style="font-size:13px">—</b>
+        <button class="btn btn-ghost" style="padding:4px 8px" onclick="calShift(1)">下月 ›</button>
+      </div>
+      <div class="calendar-grid" id="calendarGrid" style="margin-top:8px"></div>
+      <div class="section-note">日历展示已排期与已发布内容；点击有排期的日期可定位到排期列表。</div>
+    </div>
+
+    <div class="glass panel">
+      <div class="panel-title">发布状态</div>
+      <div id="publishStats" class="kv-grid" style="color:var(--text-dim);font-size:13px">加载中...</div>
+      <div class="section-note">发布通过流水线第 6 步执行（upload.py 支持结构化排期时间）。本期不自动触发。</div>
+    </div>
+  </div>
+
+  <div class="glass panel" style="margin-top:18px">
+    <div class="panel-title">排期列表</div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>频道</th><th>选题</th><th>计划时间</th><th>状态</th><th>Video ID</th><th>操作</th></tr></thead>
+        <tbody id="scheduleBody"><tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px">加载中...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="glass panel" style="margin-top:18px">
+    <div class="panel-title">已发布视频</div>
+    <div id="publishList" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+  </div>
+</div>
+
+<div id="scheduleModal" class="modal-mask" style="display:none">
+  <div class="glass modal-box">
+    <h3>新建发布排期</h3>
+    <div class="settings-form">
+      <div class="form-group"><label>目标频道</label><select id="schChannel"></select></div>
+      <div class="form-group"><label>选题</label><select id="schTopic"></select></div>
+      <div class="form-group"><label>计划发布时间</label><input type="text" id="schTime" placeholder="2026-12-20T18:00:00"></div>
+      <div class="form-hint">时间为本地 ISO 8601 格式。创建后可在本页删除。</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeScheduleModal()">取消</button>
+      <button class="btn btn-primary" onclick="createSchedule()">创建排期</button>
+    </div>
+  </div>
+</div>

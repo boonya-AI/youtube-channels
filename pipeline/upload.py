@@ -340,8 +340,14 @@ def update_topic_after_upload(channel: str, topic_id: str, video_id: str) -> Non
 
 # ──────────────────────────── 主流程 ────────────────────────────
 
-def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False, no_update_status: bool = False, force: bool = False) -> str:
-    """核心函数：上传视频，返回 video_id。已上传时会幂等跳过，避免重复上传。"""
+def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False,
+               no_update_status: bool = False, force: bool = False,
+               scheduled_at: str = "", schedule_id: int = 0) -> str:
+    """核心函数：上传视频，返回 video_id。已上传时会幂等跳过，避免重复上传。
+
+    S3-3：scheduled_at 显式指定发布时间（ISO 8601），优先于 config 计算值；
+    schedule_id 为 publish_schedule 记录 id，上传成功后回写 status/video_id。
+    """
     topic = load_topic(channel, topic_id)
 
     # ── 幂等检查：已上传则直接复用，防止失败重跑造成重复视频 ──
@@ -365,8 +371,14 @@ def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False
     console.print(f"[dim]标题: {metadata['title']}[/dim]")
     console.print(f"[dim]标签: {', '.join(metadata['tags'][:5])}...[/dim]")
 
-    # 计算排期时间
-    schedule_time = calculate_publish_time(config) if schedule else None
+    # 计算排期时间：显式 scheduled_at 优先，其次 config 计算，兼容旧 --schedule
+    if scheduled_at:
+        schedule_time = scheduled_at
+        console.print(f"[cyan]📅 使用排期表指定时间: {schedule_time}[/cyan]")
+    elif schedule:
+        schedule_time = calculate_publish_time(config)
+    else:
+        schedule_time = None
 
     # 获取 YouTube API 服务
     youtube = get_youtube_service(channel, config)
@@ -376,6 +388,20 @@ def run_upload(channel: str, topic_id: str, config: dict, schedule: bool = False
 
     if not no_update_status:
         update_topic_after_upload(channel, topic_id, video_id)
+
+    # S3-3：回写排期记录（无论 status 更新与否，排期都要闭环）
+    if schedule_id:
+        try:
+            from db import get_db
+            get_db().update_schedule(
+                schedule_id,
+                status="published",
+                video_id=video_id,
+                published_at=__import__("datetime").datetime.now().isoformat(),
+            )
+            console.print(f"[dim]排期记录 #{schedule_id} 已回写为 published[/dim]")
+        except Exception as e:
+            console.print(f"[yellow]排期回写失败（不影响上传）: {e}[/yellow]")
 
     console.print("\n[dim]下一步: 运行 analytics.py 追踪视频数据[/dim]")
     return video_id

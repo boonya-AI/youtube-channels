@@ -2,8 +2,89 @@
 let currentChannel = '';
 let isRunning = false;
 let guideStep = 1; // 1=选择频道 2=生成选题 3=执行流水线 4=查看结果
-let currentTab = 'dashboard'; // 当前激活的tab
-let _storyboardAudio = null; // 当前正在播放的音频对象
+let currentTab = 'dashboard';  // 当前模块：九域之一
+let currentSubTab = '';        // 模块内的子 tab id
+let _storyboardAudio = null;   // 当前正在播放的音频对象
+
+// ═══════ 九域平台架构 ═══════
+// 每个域 = 左侧一个主菜单，内部可含多个子 tab（复用现有组件）
+const MODULES = {
+  dashboard: {
+    default: 'home',
+    tabs: [
+      { id:'home', label:'总览', file:'dashboard-home.html', init:'loadDashboardHome' },
+    ],
+  },
+  channels: {
+    default: 'list',
+    tabs: [
+      { id:'list',   label:'频道列表', file:'channels.html', init:'loadChannelsPage' },
+      { id:'detail', label:'频道详情', file:'channel-detail.html', init:'loadChannelDetail' },
+    ],
+  },
+  content: {
+    default: 'videos',
+    tabs: [
+      { id:'videos',  label:'视频库',   file:'videos.html',  init:'loadVideosPage' },
+      { id:'gallery', label:'视频卡片', file:'video.html',   init:'loadVideos' },
+      { id:'topics',  label:'选题池',   file:'topics.html',  init:'loadTopics' },
+    ],
+  },
+  assets: {
+    default: 'library',
+    tabs: [
+      { id:'library', label:'资产库', file:'assets.html', init:'loadAssets' },
+    ],
+  },
+  production: {
+    default: 'pipeline',
+    tabs: [
+      { id:'pipeline', label:'执行流水线', file:'pipeline.html', init:'initPipeline' },
+      { id:'queue',    label:'任务队列',   file:'taskqueue.html', init:'loadTaskQueue' },
+    ],
+  },
+  publishing: {
+    default: 'calendar',
+    tabs: [
+      { id:'calendar', label:'发布日历', file:'publishing.html', init:'loadPublishing' },
+    ],
+  },
+  analytics: {
+    default: 'stats',
+    tabs: [
+      { id:'stats', label:'数据概览', file:'analytics.html', init:'loadAnalytics' },
+    ],
+  },
+  tools: {
+    default: 'subtitle',
+    tabs: [
+      { id:'subtitle',   label:'字幕提取',   file:'subtitle.html',   init:'initSubtitleTab' },
+      { id:'transcribe', label:'音频转文字', file:'transcribe.html', init:'initTranscribeTab' },
+      { id:'tts',        label:'文字转语音', file:'tts.html',        init:'initTtsTab' },
+      { id:'image',      label:'文生图',     file:'image.html',      init:'initImageTab' },
+    ],
+  },
+  settings: {
+    default: 'system',
+    tabs: [
+      { id:'system', label:'系统配置', file:'settings.html', init:'loadSettings' },
+    ],
+  },
+};
+
+// 旧 tab 名兼容 → [模块, 子tab]（保证老代码里的 switchTab('xxx') 不失效）
+const TAB_ALIAS = {
+  dashboard:  ['dashboard','home'],
+  settings:   ['settings','system'],
+  channels:   ['channels','list'],
+  topics:     ['content','topics'],
+  videos:     ['content','videos'],
+  subtitle:   ['tools','subtitle'],
+  transcribe: ['tools','transcribe'],
+  tts:        ['tools','tts'],
+  image:      ['tools','image'],
+  pipeline:   ['production','pipeline'],
+};
 
 /* ════════════════ 工具函数 ════════════════ */
 function $(id){ return document.getElementById(id) }
@@ -61,60 +142,132 @@ async function loadComponent(containerId, componentPath) {
   }
 }
 
-/* ════════════════ Tab 切换 ════════════════ */
-async function switchTab(name, btn){
-  // 更新tab按钮状态
-  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-  if(!btn){
-    const tabMap = {dashboard:0, topics:1, pipeline:2, settings:3, subtitle:4, transcribe:5, tts:6, image:7};
-    const idx = tabMap[name];
-    if(idx !== undefined) btn = document.querySelectorAll('.tab-btn')[idx];
-  }
+/* ════════════════ 导航：左侧模块 + 模块内子 tab ════════════════ */
+
+/** 切换左侧大模块 */
+async function switchModule(module, btn){
+  if(!MODULES[module]){ toast('未知模块: '+module, 'error'); return; }
+  document.querySelectorAll('.side-item').forEach(b=>b.classList.remove('active'));
+  if(!btn) btn = document.querySelector(`.side-item[data-module="${module}"]`);
   if(btn) btn.classList.add('active');
-  
-  // 动态加载对应组件
-  const container = document.getElementById('tab-content-container');
-  if (!container) return;
-  
-  const componentMap = {
-    dashboard: '/components/dashboard.html',
-    topics: '/components/topics.html',
-    pipeline: '/components/pipeline.html',
-    video: '/components/video.html',
-    settings: '/components/settings.html',
-    subtitle: '/components/subtitle.html',
-    transcribe: '/components/transcribe.html',
-    tts: '/components/tts.html',
-    image: '/components/image.html',
-  };
-  const path = componentMap[name];
-  if (path) {
-    try {
-      const response = await fetch(path);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const html = await response.text();
-      container.innerHTML = html;
-      currentTab = name;
-      // 加载完成后执行该tab特有的初始化（await 保证顺序）
-      try {
-        if(name==='dashboard') await loadDashboard();
-        else if(name==='topics') await loadTopics();
-        else if(name==='pipeline') initPipeline();
-        else if(name==='video') await loadVideos();
-        else if(name==='settings') await loadSettings();
-        else if(name==='subtitle') initSubtitleTab();
-        else if(name==='transcribe') initTranscribeTab();
-        else if(name==='tts') initTtsTab();
-        else if(name==='image') initImageTab();
-      } catch(initErr) {
-        console.error('Tab 初始化失败 ['+name+']:', initErr);
-        toast('页面加载失败：'+initErr.message, 'error');
-      }
-    } catch (err) {
-      container.innerHTML = '<div style="padding:40px;text-align:center;color:var(--red)">⚠️ 加载失败: ' + err.message + '</div>';
+
+  currentTab = module;
+  renderSubTabs(module);
+  const def = MODULES[module].default;
+  await switchSubTab(def);
+}
+
+/** 渲染模块内部的子 tab 栏 */
+function renderSubTabs(module){
+  const wrap = $('subtab-container');
+  if(!wrap) return;
+  const tabs = MODULES[module].tabs;
+  if(tabs.length <= 1){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="sub-tabs">` + tabs.map(t=>
+    `<button class="tab-btn ${t.id===currentSubTab?'active':''}" data-sub="${t.id}" onclick="switchSubTab('${t.id}', this)">${t.label}</button>`
+  ).join('') + `</div>`;
+}
+
+/** 切换模块内的子 tab，加载对应组件并初始化 */
+async function switchSubTab(subId, btn){
+  const module = currentTab;
+  const defs = MODULES[module].tabs;
+  const tab = defs.find(t=>t.id===subId);
+  if(!tab){ toast('未知子页面: '+subId, 'error'); return; }
+
+  document.querySelectorAll('.sub-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+  if(!btn) btn = document.querySelector(`.sub-tabs .tab-btn[data-sub="${subId}"]`);
+  if(btn) btn.classList.add('active');
+
+  const container = $('tab-content-container');
+  if(!container) return;
+  try{
+    const res = await fetch('/components/'+tab.file);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    container.innerHTML = await res.text();
+    currentSubTab = subId;
+    try{
+      if(typeof window[tab.init] === 'function') await window[tab.init]();
+    }catch(initErr){
+      console.error('子页初始化失败 ['+module+'/'+subId+']:', initErr);
+      toast('页面加载失败：'+initErr.message, 'error');
     }
-  } else {
-    container.innerHTML = '<div style="color:var(--red)">未知tab: ' + name + '</div>';
+  }catch(err){
+    container.innerHTML = '<div style="padding:40px;text-align:center;color:var(--red)">⚠️ 加载失败: '+err.message+'</div>';
+  }
+}
+
+/** 兼容旧调用：老代码里的 switchTab('topics') 等统一走这里 */
+async function switchTab(name, btn){
+  const alias = TAB_ALIAS[name];
+  if(alias){
+    const [mod, sub] = alias;
+    if(mod !== currentTab){ currentSubTab = sub; await switchModule(mod); }
+    else await switchSubTab(sub);
+    return;
+  }
+  if(MODULES[name]){ await switchModule(name, btn); return; }
+  toast('未知页面: '+name, 'error');
+}
+
+/* ════════════════ 工作台（全局聚合） ════════════════ */
+const _metricIcons = {
+  channels: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
+  auth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>',
+  topics: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z"/></svg>',
+  videos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
+  published: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>',
+};
+
+async function loadDashboardHome(){
+  const statsEl = $('homeStats');
+  if(!statsEl) return;
+  try{
+    const channels = await api('/channels');
+    const details = await Promise.all(channels.map(async ch=>{
+      try{ return await api('/channels/'+ch.name+'/detail'); }
+      catch(e){ return {name:ch.name, display_name:ch.display_name,
+                        auth:{}, topics:{total:0,status_counts:{}}, assets:{}}; }
+    }));
+    const totalTopics  = details.reduce((n,d)=>n+(d.topics?.total||0),0);
+    const totalVideos  = details.reduce((n,d)=>n+(d.assets?.videos||0),0);
+    const totalPub     = details.reduce((n,d)=>n+(d.topics?.status_counts?.published||0),0);
+    const authorized   = details.filter(d=>d.auth?.authorized).length;
+
+    const cards = [
+      ['channels', '频道总数', channels.length],
+      ['auth', '已授权', authorized],
+      ['topics', '选题总数', totalTopics],
+      ['videos', '成片总数', totalVideos],
+      ['published', '已发布', totalPub],
+    ];
+    statsEl.innerHTML = cards.map(([key,label,val])=>
+      `<div class="glass metric-card">
+        <div class="metric-icon">${_metricIcons[key]}</div>
+        <div class="metric-value">${val}</div>
+        <div class="metric-label">${label}</div>
+      </div>`).join('');
+
+    const chEl = $('homeChannels');
+    if(chEl) chEl.innerHTML = details.length ? details.map(d=>{
+      const a = d.auth||{};
+      const dot = a.authorized?'dot-ok':(a.token_exists?'dot-warn':'dot-off');
+      return `<div class="row">
+        <span><span class="dot ${dot}"></span>${d.display_name||d.name} <span class="muted">(${d.name})</span></span>
+        <span class="muted">${d.topics?.total||0} 选题 · ${d.assets?.videos||0} 成片</span>
+      </div>`;
+    }).join('') : '<div class="muted">还没有频道，去「频道矩阵」新建。</div>';
+
+    const todos = [];
+    details.forEach(d=>{
+      if(!d.auth?.credentials_uploaded) todos.push(`<div class="row"><span class="dot dot-off"></span>${d.display_name||d.name} 未上传凭据 <button class="btn btn-ghost" style="margin-left:auto;font-size:11px" onclick="switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)">去处理</button></div>`);
+      else if(!d.auth?.authorized) todos.push(`<div class="row"><span class="dot dot-warn"></span>${d.display_name||d.name} 待完成授权 <button class="btn btn-ghost" style="margin-left:auto;font-size:11px" onclick="switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)">去授权</button></div>`);
+    });
+    if(!todos.length) todos.push('<div class="row"><span class="dot dot-ok"></span>所有频道授权就绪</div>');
+    const todoEl = $('homeTodos');
+    if(todoEl) todoEl.innerHTML = todos.join('');
+  }catch(e){
+    statsEl.innerHTML = `<div style="color:var(--red);grid-column:1/-1">加载失败：${e.message}</div>`;
   }
 }
 
@@ -128,13 +281,345 @@ async function loadChannels(){
     console.error('加载频道失败:', e);
     _allChannels = [];
   }
-  _fillChannelSelect($('globalChannel'), _allChannels, true);
   if(_allChannels.length){
     currentChannel = _allChannels[0].name;
-    const gch = $('globalChannel');
-    if(gch) gch.value = currentChannel;
     updateGuide(2);
   }
+}
+
+/* ════════════════ 模块 1: 频道管理页 ════════════════ */
+async function loadChannelsPage(){
+  try{ _allChannels = await api('/channels'); }
+  catch(e){ _allChannels = []; toast('加载频道失败：'+e.message,'error'); }
+
+  // 顶部全局下拉已移除，频道上下文下沉到各页面；此处不再操作 globalChannel
+  if(_allChannels.length && !currentChannel) currentChannel = _allChannels[0].name;
+
+  const wrap = $('channelCards');
+  if(!wrap) return;
+  if(!_allChannels.length){
+    wrap.innerHTML = `<div class="glass panel empty-state" style="grid-column:1/-1">
+      <div class="big">📺</div><div>还没有频道，点右上角「新建频道」开始</div></div>`;
+    renderChannelAuthDetail();
+    return;
+  }
+
+  // 并行拉取每个频道的详情（授权状态 + 产物统计）
+  const details = await Promise.all(_allChannels.map(async ch=>{
+    try{ return await api('/channels/'+ch.name+'/detail'); }
+    catch(e){ return {name:ch.name, display_name:ch.display_name, niche:ch.niche,
+                      auth:{}, topics:{status_counts:{},total:0}, assets:{}}; }
+  }));
+
+  wrap.innerHTML = details.map(d=>{
+    const a = d.auth || {};
+    const selected = d.name === currentChannel;
+    const dot = a.authorized ? 'dot-ok' : (a.token_exists ? 'dot-warn' : 'dot-off');
+    const badge = a.authorized ? 's-published' : (a.token_exists ? 's-scheduled' : 's-pending');
+    const badgeText = a.authorized ? '✅ 已授权' : (a.token_exists ? '⚠️ 待绑定' : '❌ 未授权');
+    return `<div class="glass channel-card ${selected?'glass-glow':''}"
+        style="${selected?'border-color:var(--primary)':''}" onclick="selectChannelPage('${d.name}')">
+      <div class="channel-card-top">
+        <div>
+          <div class="channel-name">${d.display_name||d.name}</div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:3px">${d.name} · ${d.niche||'-'}</div>
+        </div>
+        <span class="status-badge ${badge}">${badgeText}</span>
+      </div>
+      <div class="auth-row">
+        <span class="auth-item"><span class="dot ${a.credentials_uploaded?'dot-ok':'dot-off'}"></span>凭据</span>
+        <span class="auth-item"><span class="dot ${a.token_exists?'dot-ok':'dot-off'}"></span>Token</span>
+        <span class="auth-item"><span class="dot ${dot}"></span>${a.channel_id?'ID 已绑定':'ID 未绑定'}</span>
+      </div>
+      <div class="stat-line">
+        <span>选题 <b>${d.topics?.total||0}</b></span>
+        <span>成片 <b>${d.assets?.videos||0}</b></span>
+        <span>已发布 <b>${d.topics?.status_counts?.published||0}</b></span>
+      </div>
+    </div>`;
+  }).join('');
+  renderChannelAuthDetail();
+}
+
+function selectChannelPage(name){
+  currentChannel = name;
+  // 资源导航：点频道卡片 → 进入该频道详情页（授权/配置/数据都在此页）
+  switchSubTab('detail');
+}
+
+async function renderChannelAuthDetail(){
+  const el = $('channelAuthDetail');
+  if(!el) return;
+  if(!currentChannel){ el.textContent = '请先在上方选择一个频道'; return; }
+  try{
+    const s = await api('/youtube/status/'+currentChannel);
+    el.innerHTML = `<div class="kv-grid">
+      <div class="kv-item"><div class="kv-label">凭据文件</div><div class="kv-value">${s.credentials_uploaded?'✅':'❌'}</div></div>
+      <div class="kv-item"><div class="kv-label">Token</div><div class="kv-value">${s.token_exists?(s.token_valid?'✅':'⚠️'):'❌'}</div></div>
+      <div class="kv-item"><div class="kv-label">频道 ID</div><div style="font-size:12px;margin-top:6px">${s.channel_id||'未绑定'}</div></div>
+    </div>`;
+  }catch(e){ el.textContent = '读取状态失败：'+e.message; }
+}
+
+/* ════════════════ 频道详情 ════════════════ */
+async function loadChannelDetail(){
+  if(!currentChannel){
+    const o = $('detailOverview'); if(o) o.textContent = '请先到「频道列表」选择一个频道';
+    return;
+  }
+  const subtitle = $('detailSubtitle');
+  if(subtitle) subtitle.textContent = '授权与配置属于频道的属性，在此管理。独立凭据与 token，频道之间彻底隔离。';
+
+  // 概览 + 配置：复用频道详情接口
+  try{
+    const d = await api('/channels/'+currentChannel+'/detail');
+    const title = $('detailSubtitle');
+    if(title) title.textContent = `${d.display_name||d.name} · ${d.name}　授权与配置属于该频道的属性，独立隔离`;
+    const ov = $('detailOverview');
+    if(ov) ov.innerHTML = `<div class="kv-grid">
+      <div class="kv-item"><div class="kv-label">细分赛道</div><div class="kv-value" style="font-size:14px">${d.niche||'-'}</div></div>
+      <div class="kv-item"><div class="kv-label">语言</div><div class="kv-value" style="font-size:14px">${d.language||'-'}</div></div>
+      <div class="kv-item"><div class="kv-label">选题数</div><div class="kv-value">${d.topics?.total||0}</div></div>
+      <div class="kv-item"><div class="kv-label">已发布</div><div class="kv-value">${d.topics?.status_counts?.published||0}</div></div>
+      <div class="kv-item"><div class="kv-label">成片</div><div class="kv-value">${d.assets?.videos||0}</div></div>
+      <div class="kv-item"><div class="kv-label">脚本</div><div class="kv-value">${d.assets?.scripts||0}</div></div>
+    </div>`;
+    const cfg = $('detailConfig');
+    if(cfg) cfg.innerHTML = `<div class="kv-grid">
+      <div class="kv-item"><div class="kv-label">目录名</div><div style="font-size:13px;margin-top:6px">channels/${d.name}/</div></div>
+      <div class="kv-item"><div class="kv-label">显示名称</div><div style="font-size:13px;margin-top:6px">${d.display_name||'-'}</div></div>
+    </div>`;
+  }catch(e){
+    const ov = $('detailOverview'); if(ov) ov.textContent = '读取详情失败：'+e.message;
+  }
+
+  // 授权状态（复用现有 loadYoutubeStatus，DOM id 已对齐）
+  loadYoutubeStatus();
+}
+
+/* ════════════════ 发布中心（S3-4：日历 + 排期） ════════════════ */
+let _calYear = new Date().getFullYear();
+let _calMonth = new Date().getMonth();
+let _schedulesCache = [];
+
+function calShift(delta){
+  _calMonth += delta;
+  if(_calMonth < 0){ _calMonth = 11; _calYear--; }
+  if(_calMonth > 11){ _calMonth = 0; _calYear++; }
+  renderCalendar();
+}
+
+function renderCalendar(){
+  const grid = $('calendarGrid');
+  if(!grid) return;
+  const title = $('calTitle');
+  if(title) title.textContent = `${_calYear} 年 ${_calMonth+1} 月`;
+  const first = new Date(_calYear, _calMonth, 1);
+  const startDow = first.getDay();
+  const days = new Date(_calYear, _calMonth+1, 0).getDate();
+  const today = new Date();
+  const byDate = {};
+  _schedulesCache.forEach(s=>{
+    const d = (s.scheduled_at||'').slice(0,10);
+    if(d) (byDate[d] = byDate[d] || []).push(s);
+  });
+  let html = ['日','一','二','三','四','五','六'].map(d=>
+    `<div class="muted" style="text-align:center;font-size:10px;padding-bottom:4px">${d}</div>`).join('');
+  for(let i=0;i<startDow;i++) html += '<div></div>';
+  for(let day=1; day<=days; day++){
+    const ds = `${_calYear}-${String(_calMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const isToday = today.getFullYear()===_calYear && today.getMonth()===_calMonth && today.getDate()===day;
+    const evs = byDate[ds] || [];
+    const evHtml = evs.slice(0,3).map(e=>
+      `<div class="calendar-event" title="${e.topic_id}">${e.topic_id} ${e.status==='published'?'已发布':'待发布'}</div>`).join('');
+    html += `<div class="calendar-cell${isToday?' today':''}">
+      <div class="calendar-day">${day}</div>${evHtml}</div>`;
+  }
+  grid.innerHTML = html;
+}
+
+async function loadPublishing(){
+  const statsEl = $('publishStats');
+  if(!statsEl) return;
+  try{
+    _schedulesCache = await api('/publish/schedules');
+    const videos = await api('/videos');
+    const pub = videos.filter(v=>v.status==='published');
+    const sched = _schedulesCache.filter(s=>s.status==='scheduled');
+    const done = _schedulesCache.filter(s=>s.status==='published');
+    statsEl.innerHTML = `
+      <div class="kv-item"><div class="kv-label">已发布</div><div class="kv-value">${pub.length}</div></div>
+      <div class="kv-item"><div class="kv-label">待发布排期</div><div class="kv-value" style="color:var(--accent)">${sched.length}</div></div>
+      <div class="kv-item"><div class="kv-label">排期已完成</div><div class="kv-value" style="color:var(--green)">${done.length}</div></div>`;
+    renderCalendar();
+
+    const body = $('scheduleBody');
+    if(body){
+      body.innerHTML = _schedulesCache.length ? _schedulesCache.map(s=>{
+        const badge = s.status==='published'?'s-published':s.status==='failed'?'s-failed':'s-scheduled';
+        return `<tr>
+          <td class="mono muted">#${s.id}</td>
+          <td>${s.channel}</td>
+          <td>${s.topic_id}</td>
+          <td class="mono">${(s.scheduled_at||'').replace('T',' ')}</td>
+          <td><span class="status-badge ${badge}">${s.status}</span></td>
+          <td class="mono muted">${s.video_id||'—'}</td>
+          <td><button class="btn btn-ghost" style="font-size:11px;padding:3px 8px" onclick="deleteSchedule(${s.id})">删除</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px">暂无排期。点「新建排期」创建。</td></tr>';
+    }
+    const listEl = $('publishList');
+    if(listEl){
+      listEl.innerHTML = pub.length ? pub.slice(0,20).map(v=>
+        `<div class="row"><span class="mono muted">${v.id}</span><span>${v.topic||''}</span>
+          <a href="${v.video_url}" target="_blank" class="mono" style="color:var(--accent)">${v.video_id} ↗</a></div>`).join('')
+        : '<div class="muted">暂无已发布视频（能力建设期，正常）。</div>';
+    }
+  }catch(e){ statsEl.textContent = '加载失败：'+e.message; }
+}
+
+async function showScheduleModal(){
+  const chSel = $('schChannel');
+  if(!chSel) return;
+  try{
+    const channels = await api('/channels');
+    chSel.innerHTML = channels.map(c=>`<option value="${c.name}">${c.display_name||c.name}</option>`).join('');
+    await loadSchTopics();
+    $('scheduleModal').style.display = 'flex';
+  }catch(e){ toast('加载频道失败：'+e.message,'error'); }
+}
+function closeScheduleModal(){ const m=$('scheduleModal'); if(m) m.style.display='none'; }
+async function loadSchTopics(){
+  const ch = $('schChannel')?.value;
+  const tSel = $('schTopic');
+  if(!ch || !tSel) return;
+  try{
+    const topics = await api('/channels/'+ch+'/topics');
+    const ready = topics.filter(t=>['ready','producing','scripting'].includes(t.status));
+    tSel.innerHTML = (ready.length?ready:topics).map(t=>
+      `<option value="${t.id}">${t.id} · ${t.topic}</option>`).join('');
+  }catch(e){ tSel.innerHTML=''; }
+}
+async function createSchedule(){
+  const channel = $('schChannel').value;
+  const topicId = $('schTopic').value;
+  const time = $('schTime').value.trim();
+  if(!time){ toast('请填写计划发布时间','error'); return; }
+  try{
+    await api('/publish/schedule', {method:'POST', body:JSON.stringify({channel,topic_id:topicId,scheduled_at:time})});
+    closeScheduleModal();
+    toast('排期已创建');
+    loadPublishing();
+  }catch(e){ toast('创建失败：'+e.message,'error'); }
+}
+async function deleteSchedule(id){
+  if(!confirm('确认删除该排期？')) return;
+  try{ await api('/publish/schedule/'+id,{method:'DELETE'}); toast('已删除'); loadPublishing(); }
+  catch(e){ toast('删除失败：'+e.message,'error'); }
+}
+
+/* ════════════════ 数据中心（S4-2） ════════════════ */
+async function loadAnalytics(){
+  const listEl = $('analyticsList');
+  if(!listEl) return;
+  try{
+    const summary = await api('/analytics/summary');
+    const statsEl = $('analyticsStats');
+    if(statsEl){
+      statsEl.innerHTML = `
+        <div class="kv-item"><div class="kv-label">总播放</div><div class="kv-value">${(summary.total_views||0).toLocaleString()}</div></div>
+        <div class="kv-item"><div class="kv-label">总点赞</div><div class="kv-value">${(summary.total_likes||0).toLocaleString()}</div></div>
+        <div class="kv-item"><div class="kv-label">总评论</div><div class="kv-value">${(summary.total_comments||0).toLocaleString()}</div></div>
+        <div class="kv-item"><div class="kv-label">CTR</div><div class="kv-value muted">—</div></div>`;
+    }
+    listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>频道</th><th>播放</th><th>平均观看</th><th>观看比例</th><th>CTR</th></tr></thead>
+      <tbody>${(summary.per_channel||[]).map(c=>`<tr>
+        <td>${c.channel}</td><td class="mono">${(c.views||0).toLocaleString()}</td>
+        <td class="muted">${c.average_view_duration||'—'}</td>
+        <td class="muted">${c.average_view_percentage||'—'}</td>
+        <td class="muted">—</td></tr>`).join('')}</tbody></table></div>
+      <div class="section-note">${summary.note||'CTR 字段留空（API 能力边界）'}。更细的观看时长指标可运行 verify_youtube.py 拉取。</div>`;
+  }catch(e){ listEl.textContent = '加载失败：'+e.message; }
+}
+
+/* ════════════════ 素材资产（S4-3 只读扫描） ════════════════ */
+async function loadAssets(){
+  const listEl = $('assetsList');
+  if(!listEl) return;
+  try{
+    const kind = $('assetKindFilter')?.value || '';
+    const assets = await api('/assets/list'+(kind?'?kind='+kind:''));
+    if(!assets.length){ listEl.innerHTML = '<div class="muted">没有匹配的素材资产。</div>'; return; }
+    listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>类型</th><th>频道</th><th>文件</th><th>大小</th><th>修改时间</th></tr></thead>
+      <tbody>${assets.map(a=>`<tr>
+        <td><span class="channel-tag">${a.kind}</span></td><td>${a.channel}</td>
+        <td class="mono" style="max-width:380px;overflow:hidden;text-overflow:ellipsis">${a.name}</td>
+        <td class="mono muted">${a.size_kb} KB</td>
+        <td class="mono muted">${(a.modified_at||'').replace('T',' ')}</td></tr>`).join('')}</tbody></table></div>`;
+  }catch(e){ listEl.textContent = '加载失败：'+e.message; }
+}
+
+/* ════════════════ 任务队列（S2-4 真实数据 + 失败步重试） ════════════════ */
+async function loadTaskQueue(){
+  const listEl = $('taskQueueList');
+  if(!listEl) return;
+  try{
+    const filter = $('queueStatusFilter')?.value || '';
+    const runs = await api('/pipeline/runs?limit=60'+(filter?'&status='+filter:''));
+    if(!runs.length){ listEl.innerHTML = '<div class="muted">当前没有执行记录。去「执行流水线」开始一条。</div>'; return; }
+    listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>ID</th><th>频道</th><th>选题</th><th>步骤</th><th>状态</th><th>重试</th><th>时间</th><th>操作</th></tr></thead>
+      <tbody>${runs.map(r=>{
+        const badge = r.status==='success'?'s-published':r.status==='failed'?'s-failed':'s-scripting';
+        const retryBtn = r.status==='failed'
+          ? `<button class="btn btn-secondary" style="font-size:11px;padding:3px 8px" onclick="retryFailedStep('${r.channel}','${r.topic_id}','${r.failed_step||r.step}')">重试</button>` : '—';
+        const err = r.error ? `<div class="section-note" style="color:var(--red)">${r.error.slice(0,160)}</div>` : '';
+        return `<tr><td class="mono muted">#${r.id}</td><td>${r.channel}</td><td class="mono">${r.topic_id||'—'}</td>
+          <td>${r.failed_step||r.step}</td>
+          <td><span class="status-badge ${badge}">${r.status}</span>${err}</td>
+          <td class="mono">${r.retry_count||0}</td>
+          <td class="mono muted">${(r.started_at||'').replace('T',' ').slice(0,19)}</td>
+          <td>${retryBtn}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }catch(e){ listEl.textContent = '加载失败：'+e.message; }
+}
+
+async function retryFailedStep(channel, topicId, step){
+  if(!confirm(`从失败步「${step}」重试？已完成步骤会跳过。`)) return;
+  try{
+    await api('/pipeline/step', {method:'POST', body:JSON.stringify({channel, step, topic_id:topicId})});
+    toast('已触发重试，请到流水线查看日志');
+    setTimeout(loadTaskQueue, 1200);
+  }catch(e){ toast('重试失败：'+e.message,'error'); }
+}
+
+function showCreateChannelModal(){ $('createChannelModal').style.display = 'flex'; }
+function closeCreateChannelModal(){ $('createChannelModal').style.display = 'none'; }
+
+async function createChannel(){
+  const name = $('newChannelName').value.trim();
+  if(!name){ toast('请填写频道标识','warning'); return; }
+  const body = {
+    name,
+    display_name: $('newChannelDisplay').value.trim(),
+    niche: $('newChannelNiche').value.trim(),
+    language: $('newChannelLang').value,
+  };
+  try{
+    await api('/channels', {method:'POST', body:JSON.stringify(body)});
+    closeCreateChannelModal();
+    toast('频道 '+name+' 已创建，请为它上传凭据并授权','success');
+    await loadChannels();
+    currentChannel = name;
+    await loadChannelsPage();
+  }catch(e){ toast('创建失败：'+e.message,'error'); }
+}
+
+function startYoutubeAuthFromChannel(){
+  if(!currentChannel){ toast('请先选择频道','warning'); return; }
+  startYoutubeAuth();
 }
 
 function _fillChannelSelect(el, channels, withPlaceholder){
@@ -151,19 +636,22 @@ function onChannelChange(){
   // 同步所有可能存在的频道选择器
   const pch = $('pipelineChannel');
   if(pch) pch.value = currentChannel;
+  const vch = $('videoChannel');
+  if(vch) vch.value = currentChannel;
   if(currentChannel) updateGuide(2);
   else updateGuide(1);
-  // 根据当前 Tab 刷新对应内容
+  // 根据当前模块刷新对应内容
   _refreshCurrentTab();
 }
 
 function _refreshCurrentTab(){
-  switch(currentTab){
-    case 'dashboard': loadDashboard(); break;
+  switch(currentSubTab){
+    case 'list':      currentTab==='channels' ? loadChannelsPage() : loadVideosPage(); break;
+    case 'videos':    loadVideosPage(); break;
     case 'topics':    loadTopics(); break;
+    case 'detail':    loadChannelDetail(); break;
     case 'pipeline':  syncPipelineChannel(); refreshPipelineStatus(); break;
-    case 'video':     loadVideos(); break;
-    case 'settings':  loadSettings(); break;
+    // 工具页、工作台、发布/数据/素材页与当前频道切换无强依赖，无需强制刷新
   }
 }
 
@@ -422,6 +910,77 @@ async function jumpToTopicDetail(topicId){
   const el = $('detailTopicId');
   if(el){ el.value = topicId; showTopicDetail(); }
 }
+/* ════════════════ 模块 2: 视频管理页 ════════════════ */
+async function loadVideosPage(){
+  const sel = $('videoChannel');
+  if(sel && sel.options.length <= 1){
+    _fillChannelSelect(sel, _allChannels, true);
+    if(currentChannel) sel.value = currentChannel;
+  }
+  const channel = sel ? sel.value : currentChannel;
+  const statusEl = $('videoStatusFilter');
+  const status = statusEl ? statusEl.value : 'all';
+
+  const params = new URLSearchParams();
+  if(channel) params.set('channel', channel);
+  if(status !== 'all') params.set('status', status);
+
+  const body = $('videosBody');
+  if(!body) return;
+  body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:30px">⏳ 加载中...</td></tr>';
+  try{
+    const rows = await api('/videos?'+params.toString());
+    const label = $('videoCountLabel');
+    if(label) label.textContent = `共 ${rows.length} 条`;
+    if(!rows.length){
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-dim);padding:40px">
+        <div style="font-size:32px;margin-bottom:8px">📭</div><div>暂无视频，点右上角「AI 生成选题」开始</div></td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(r=>{
+      const v = r.estimated_virality||0;
+      const vColor = v>=8?'var(--green)':v>=6?'var(--yellow)':'var(--text-dim)';
+      const file = r.has_video
+        ? '<span style="color:var(--green)">✅ 本地成片</span>'
+        : '<span style="color:var(--text-dim)">—</span>';
+      const views = r.video_url
+        ? `<a href="${r.video_url}" target="_blank" style="color:var(--primary-light)">${(r.views||0).toLocaleString()} ↗</a>`
+        : `<span style="color:var(--text-dim)">${(r.views||0).toLocaleString()}</span>`;
+      return `<tr class="clickable" onclick="pickVideo('${r.id}','${r.channel}')">
+        <td style="color:var(--primary-light);font-weight:600">${r.id}</td>
+        <td style="color:var(--text-dim)">${r.channel}</td>
+        <td>${r.topic||''}</td>
+        <td><span style="color:${vColor};font-weight:700">${v}</span></td>
+        <td><span class="status-badge s-${r.status||''}">${r.status||''}</span></td>
+        <td>${file}</td>
+        <td>${views}</td>
+        <td><button class="btn btn-secondary" style="font-size:11px;padding:4px 10px"
+             onclick="event.stopPropagation();goToPipeline('${r.id}')">▶ 生产</button></td>
+      </tr>`;
+    }).join('');
+  }catch(e){
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--red);padding:30px">❌ '+e.message+'</td></tr>';
+    toast('加载视频失败：'+e.message,'error');
+  }
+}
+
+function pickVideo(tid, channel){
+  // 切换当前频道到该视频所属频道，保证详情查询走对频道
+  currentChannel = channel;
+  const g = $('globalChannel'); if(g) g.value = channel;
+  const vsel = $('videoChannel'); if(vsel) vsel.value = channel;
+  $('detailTopicId').value = tid;
+  $('changeTopicId').value = tid;
+  showTopicDetail();
+}
+
+function onVideoChannelChange(){
+  const v = $('videoChannel').value;
+  currentChannel = v;
+  const g = $('globalChannel'); if(g) g.value = v;
+  loadVideosPage();
+}
+
 async function loadTopics(){
   const tbody = $('topicsBody');
   if(!tbody) return; // 组件未加载
@@ -472,28 +1031,32 @@ async function goToPipelineFromTopic(){
 
 async function generateTopics(){
   if(!currentChannel){ toast('请先选择频道','warning'); return; }
-  const count = parseInt($('topicCount').value)||30;
+  const countEl = $('topicCount');
+  const count = countEl ? (parseInt(countEl.value)||30) : 30;
+  const log = $('topicLog') || $('videoLog');
   const btn = $('btnGenTopics');
-  btn.disabled = true; btn.textContent = '⏳ 生成中...';
-  $('topicLog').style.display = 'block';
-  $('topicLog').textContent = `🔹 开始为频道 [${currentChannel}] 生成 ${count} 个选题...\n`;
+
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
+  if(log){ log.style.display = 'block'; log.textContent = `🔹 开始为频道 [${currentChannel}] 生成 ${count} 个选题...\n`; }
   try{
     const result = await api('/channels/'+currentChannel+'/topics/generate', {
       method:'POST', body:JSON.stringify({count})
     });
-    $('topicLog').textContent += `✅ 已生成 ${result.count} 个选题\n`;
-    result.topics.forEach((t,i)=>{
-      const v = t.estimated_virality||0;
-      $('topicLog').textContent += `  ${i+1}. [${v}/10] ${t.topic} — ${t.category||''}\n`;
-    });
+    if(log){
+      log.textContent += `✅ 已生成 ${result.count} 个选题\n`;
+      result.topics.forEach((t,i)=>{
+        const v = t.estimated_virality||0;
+        log.textContent += `  ${i+1}. [${v}/10] ${t.topic} — ${t.category||''}\n`;
+      });
+    }
     toast(`成功生成 ${result.count} 个选题！`,'success');
     updateGuide(3);
-    loadTopics();
+    if(currentSubTab==='topics') loadTopics(); else loadVideosPage();
   } catch(e){
-    $('topicLog').textContent += `❌ ${e.message}\n`;
+    if(log) log.textContent += `❌ ${e.message}\n`;
     toast(e.message,'error');
   }
-  btn.disabled = false; btn.textContent = '🚀 生成选题';
+  if(btn){ btn.disabled = false; btn.textContent = '🚀 生成选题'; }
 }
 
 async function showTopicDetail(){
@@ -528,7 +1091,7 @@ async function changeTopicStatus(){
     });
     $('changeResult').innerHTML = '<span style="color:var(--green)">✅ 状态已更新</span>';
     toast('选题 '+tid+' 状态已更新为 '+status,'success');
-    loadTopics();
+    if(currentSubTab==='topics') loadTopics(); else loadVideosPage();
   } catch(e){
     $('changeResult').innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`;
     toast(e.message,'error');
@@ -994,8 +1557,10 @@ async function saveSettings(section){
 
 async function uploadCredentials(){
   if(!currentChannel){ toast('请先选择频道','warning'); return; }
-  const content = $('youtubeCredentialsJson').value.trim();
-  if(!content){ toast('请粘贴 credentials.json 的内容','warning'); return; }
+  // 凭据输入框：优先频道详情页，兼容旧设置页
+  const input = $('detailCredentialsJson') || $('youtubeCredentialsJson');
+  if(!input || !input.value.trim()){ toast('请粘贴 credentials.json 的内容','warning'); return; }
+  const content = input.value.trim();
 
   // 验证 JSON 格式
   try{ JSON.parse(content); }catch(e){ toast('不是合法的 JSON 格式','error'); return; }
@@ -1006,7 +1571,7 @@ async function uploadCredentials(){
       body:JSON.stringify({content})
     });
     toast('credentials.json 已上传 ✓','success');
-    $('youtubeCredentialsJson').value = '';
+    input.value = '';
     loadYoutubeStatus();
   } catch(e){
     toast('上传失败：'+e.message,'error');
@@ -1875,7 +2440,7 @@ function showSbConfirmModal(scenes){
   overlay.id = 'sbConfirmOverlay';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px';
   overlay.innerHTML = `
-    <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:560px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:560px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.5)">
       <!-- 头部 -->
       <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border);flex-shrink:0">
         <div style="font-size:16px;font-weight:700;margin-bottom:6px">🎬 场景预览</div>
@@ -1897,7 +2462,7 @@ function showSbConfirmModal(scenes){
         </div>
         <div style="display:flex;gap:10px;justify-content:flex-end">
           <button id="sbModalCancel" style="padding:9px 20px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text-dim);font-size:13px;cursor:pointer">取消</button>
-          <button id="sbModalConfirm" style="padding:9px 28px;border-radius:10px;border:none;background:linear-gradient(135deg,#f093fb,#f5576c);color:#fff;font-size:14px;font-weight:600;cursor:pointer">确认生成</button>
+          <button id="sbModalConfirm" style="padding:9px 28px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-size:14px;font-weight:600;cursor:pointer">确认生成</button>
         </div>
       </div>
     </div>
@@ -2143,7 +2708,7 @@ function sbExportHTML(){
   const rows = _sbScenes.map(s => {
     const src = s.image?.url || (s.image?.b64_json ? 'data:image/png;base64,' + s.image.b64_json : '');
     return `<tr>
-      <td style="padding:12px;vertical-align:top;width:40px;text-align:center;font-weight:700;font-size:18px;color:#764ba2">${s.index}</td>
+      <td style="padding:12px;vertical-align:top;width:40px;text-align:center;font-weight:700;font-size:18px;color:var(--accent)">${s.index}</td>
       <td style="padding:12px;vertical-align:top;min-width:200px">
         <div style="font-weight:600;color:#333;margin-bottom:6px">${escHtml(s.scene || '')}</div>
         <div style="color:#555;font-size:13px;line-height:1.8">${escHtml(s.excerpt || '')}</div>
@@ -2161,7 +2726,7 @@ function sbExportHTML(){
 <html lang="zh-CN"><head><meta charset="UTF-8"><title>文章分镜报告</title>
 <style>
   body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:960px;margin:40px auto;padding:0 20px;color:#333}
-  h1{font-size:22px;color:#764ba2;margin-bottom:4px}
+  h1{font-size:22px;color:var(--accent);margin-bottom:4px}
   .meta{color:#999;font-size:13px;margin-bottom:24px}
   table{width:100%;border-collapse:collapse}
   tr{border-bottom:1px solid #eee}
@@ -2170,7 +2735,7 @@ function sbExportHTML(){
 </head><body>
 <h1>📖 文章分镜报告</h1>
 <div class="meta">生成时间：${now} &nbsp;|&nbsp; 共 ${_sbScenes.length} 个场景</div>
-<div style="padding:12px 16px;background:#f9f9f9;border-left:3px solid #764ba2;font-size:13px;color:#666;margin-bottom:24px;border-radius:0 8px 8px 0">
+<div style="padding:12px 16px;background:var(--surface-2);border-left:3px solid var(--accent);font-size:13px;color:var(--text-dim);margin-bottom:24px;border-radius:0 8px 8px 0">
   ${escHtml(article)}${article.length >= 100 ? '...' : ''}
 </div>
 <table>${rows}</table>
@@ -2322,13 +2887,13 @@ document.addEventListener('DOMContentLoaded', async function() {
   try {
     setLoaderText('加载界面组件...');
     await loadComponent('nav-container', '/components/nav.html');
-    await loadComponent('tabnav-container', '/components/tabnav.html');
+    await loadComponent('sidebar-container', '/components/tabnav.html');
 
     setLoaderText('读取频道数据...');
     await loadChannels();
 
-    setLoaderText('加载总览页面...');
-    await switchTab('dashboard');
+    setLoaderText('加载工作台...');
+    await switchModule('dashboard');
 
     // 移除 loading
     const loader = $('appLoader');

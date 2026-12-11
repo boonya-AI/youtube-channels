@@ -1,0 +1,56 @@
+<!-- ════════════════ 模块 1: 频道管理 ════════════════ -->
+<div class="tab-content" style="padding:24px">
+  <div class="module-head">
+    <div>
+<div class="module-title">频道管理</div>
+      <div class="module-sub">每个频道独立目录、独立凭据与 token，互不干扰。选中频道后，视频管理与流水线都会跟随。</div>
+    </div>
+    <div class="module-actions">
+      <button class="btn btn-secondary" onclick="loadChannelsPage()">🔄 刷新</button>
+      <button class="btn btn-primary" onclick="showCreateChannelModal()">＋ 新建频道</button>
+    </div>
+  </div>
+
+  <div id="channelCards" class="grid-6">
+    <div class="glass panel">⏳ 加载中...</div>
+  </div>
+
+  <div class="glass panel" style="margin-top:18px">
+<div class="panel-title">快速授权</div>
+    <div id="channelAuthDetail" style="color:var(--text-dim);font-size:13px">点击上方频道卡片进入详情页，可上传凭据并发起授权。</div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="currentChannel ? switchSubTab('detail') : toast('请先选择一个频道','warning')">🔍 进入频道详情（授权/配置）</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新建频道弹窗 -->
+<div id="createChannelModal" class="modal-mask" style="display:none">
+  <div class="glass modal-box">
+    <h3>＋ 新建频道</h3>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>频道标识（目录名，小写英文/数字/连字符）</label>
+      <input type="text" id="newChannelName" placeholder="例如 science-life-tw">
+    </div>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>显示名称</label>
+      <input type="text" id="newChannelDisplay" placeholder="例如 科學的人生">
+    </div>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>细分赛道</label>
+      <input type="text" id="newChannelNiche" placeholder="例如 science-life">
+    </div>
+    <div class="form-group">
+      <label>主要语言</label>
+      <select id="newChannelLang">
+        <option value="zh-TW">繁體中文 zh-TW</option>
+        <option value="zh-CN">简体中文 zh-CN</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeCreateChannelModal()">取消</button>
+      <button class="btn btn-primary" onclick="createChannel()">创建频道</button>
+    </div>
+  </div>
+</div>

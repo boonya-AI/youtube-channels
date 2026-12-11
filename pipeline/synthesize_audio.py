@@ -14,23 +14,21 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 import requests
 import yaml
 from dotenv import load_dotenv
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
 
 load_dotenv()
 
 # Windows GBK 编码修复（仅未包装时）
-import sys, io
 if sys.platform == "win32":
     try:
+        import io
         if sys.stdout.encoding != 'utf-8':
             sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
         if sys.stderr.encoding != 'utf-8':
@@ -38,10 +36,58 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-console = Console(force_terminal=True)
+class Console:
+    def __init__(self, force_terminal=False):
+        pass
+    def print(self, *args, **kwargs):
+        text = " ".join(str(a) for a in args)
+        text = text.replace("[green]", "").replace("[/green]", "").replace("[yellow]", "").replace("[/yellow]", "").replace("[red]", "").replace("[/red]", "").replace("[bold]", "").replace("[/bold]", "")
+        print(text)
+    def log(self, *args, **kwargs):
+        self.print(*args, **kwargs)
+
+class Progress:
+    def __init__(self, *columns, **kwargs):
+        self.tasks = {}
+    def add_task(self, description, total=100):
+        task_id = id(self) + len(self.tasks)
+        self.tasks[task_id] = {"description": description, "total": total, "completed": 0}
+        return task_id
+    def update(self, task_id, advance=1, description=None):
+        if task_id in self.tasks:
+            if description is not None:
+                self.tasks[task_id]["description"] = description
+            self.tasks[task_id]["completed"] += advance
+            completed = self.tasks[task_id]["completed"]
+            total = self.tasks[task_id]["total"]
+            progress = int((completed / total) * 100)
+            print(f"\r{self.tasks[task_id]['description']} [{progress}%]", end="")
+            sys.stdout.flush()
+    def advance(self, task_id, advance=1):
+        if task_id in self.tasks:
+            self.tasks[task_id]["completed"] += advance
+            completed = self.tasks[task_id]["completed"]
+            total = self.tasks[task_id]["total"]
+            progress = int((completed / total) * 100)
+            print(f"\r{self.tasks[task_id]['description']} [{progress}%]", end="")
+            sys.stdout.flush()
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        print()
+
+console = Console()
+
+def SpinnerColumn():
+    return None
+def TextColumn(arg):
+    return None
+def BarColumn():
+    return None
+def TimeElapsedColumn():
+    return None
 
 ROOT = Path(__file__).parent.parent
-
 
 # ──────────────────────────── 配置加载 ────────────────────────────
 
@@ -86,13 +132,13 @@ def find_script_file(channel: str, topic: dict) -> Path:
 # ──────────────────────────── 脚本解析 ────────────────────────────
 
 SEGMENT_PATTERN = re.compile(
-    r"^\[(HOOK|SEGMENT\s*\d*|CTA|B-ROLL[^\]]*)[^\]]*\]",
+    r"^\**\[(HOOK|SEGMENT\s*\d*|CTA|B-ROLL[^\]]*)[^\]]*\]\**",
     re.IGNORECASE,
 )
 # 匹配「旁白：xxx」格式（新分镜格式）
-NARRATION_LINE = re.compile(r"^旁白[：:]\s*(.+)", re.IGNORECASE)
+NARRATION_LINE = re.compile(r"^\**旁白[：:]\**\s*(.+)", re.IGNORECASE)
 # 匹配「画面：xxx」格式（跳过，不需要配音）
-VISUAL_LINE = re.compile(r"^画面[：:]\s*", re.IGNORECASE)
+VISUAL_LINE = re.compile(r"^\**画面[：:]\**\s*", re.IGNORECASE)
 
 
 def parse_script_segments(script_content: str) -> list[dict]:
@@ -147,7 +193,7 @@ def parse_script_segments(script_content: str) -> list[dict]:
                 current_label = None
             else:
                 # 提取完整标签（如 "SEGMENT 1"）
-                full_label = stripped.lstrip("[").split("]")[0].strip()
+                full_label = stripped.strip("*").lstrip("[").split("]")[0].strip()
                 current_label = full_label
             current_lines = []
         elif current_label:
@@ -283,34 +329,34 @@ class EdgeTTSTTS(TTSProvider):
             )
 
     def synthesize(self, text: str, output_path: Path, config: dict) -> None:
-        import asyncio
+        import asyncio, concurrent.futures
 
         tts_cfg = config.get("tts", {})
         voice_name = tts_cfg.get("voice_id", "zh-TW-HsiaoChenNeural")
         rate = f"+{int((tts_cfg.get('speed', 1.0) - 1.0) * 100)}%"
 
-        # Edge-TTS 是异步的，需要在新的 event loop 里跑
+        # Edge-TTS 是异步的，在独立线程的新 event loop 中运行（避免与 uvicorn 的 loop 冲突）
         async def _generate():
             communicate = self.edge_tts.Communicate(text, voice_name, rate=rate)
             await communicate.save(str(output_path))
+
+        def _run_in_thread():
+            return asyncio.run(_generate())
 
         # 重试机制：网络不稳定时自动重试 3 次
         max_retries = 3
         for attempt in range(1, max_retries + 1):
             try:
-                try:
-                    loop = asyncio.get_running_loop()
-                    import concurrent.futures
-                    with concurrent.futures.ThreadPoolExecutor() as pool:
-                        future = pool.submit(asyncio.run, _generate())
-                        future.result(timeout=120)
-                except RuntimeError:
-                    asyncio.run(_generate())
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    future = pool.submit(_run_in_thread)
+                    future.result(timeout=180)  # 3 分钟超时
                 return  # 成功则直接返回
+            except concurrent.futures.TimeoutError:
+                raise RuntimeError(f"Edge-TTS 第 {attempt} 次尝试超时（180s）")
             except Exception as e:
                 if attempt < max_retries:
-                    wait_time = 2 ** attempt  # 2s, 4s
-                    print(f"[!] Edge-TTS 第 {attempt}/{max_retries-1} 次失败，{wait_time}s 后重试... ({e})")
+                    wait_time = 2 ** attempt
+                    console.print(f"[!] Edge-TTS 第 {attempt}/{max_retries-1} 次失败，{wait_time}s 后重试... ({e})")
                     time.sleep(wait_time)
                 else:
                     raise RuntimeError(f"Edge-TTS 重试 {max_retries} 次均失败: {e}") from e
@@ -330,36 +376,137 @@ def get_tts_provider(config: dict) -> TTSProvider:
     return mapping[provider]()
 
 
+# ──────────────────────────── FFmpeg 路径 ────────────────────────────
+
+def _get_ffmpeg_cmd():
+    """获取 ffmpeg 可执行文件路径（自动安装 + 多层兜底）"""
+    # 1. 优先用 imageio_ffmpeg（会自动下载）
+    try:
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and Path(exe).exists():
+            return str(exe)
+    except Exception:
+        pass
+
+    # 2. 系统 PATH
+    if shutil.which("ffmpeg"):
+        return "ffmpeg"
+
+    # 3. 环境变量 IMAGEIO_FFMPEG_EXE
+    env_exe = os.environ.get("IMAGEIO_FFMPEG_EXE", "")
+    if env_exe and Path(env_exe).exists():
+        return env_exe
+
+    # 4. 扫描 sys.path 下的 imageio_ffmpeg binaries
+    import sys as _sys
+    for p in _sys.path:
+        cand = Path(p) / "imageio_ffmpeg" / "binaries"
+        if cand.exists():
+            exes = list(cand.glob("ffmpeg-*.exe"))
+            if exes:
+                return str(sorted(exes)[-1])
+
+    # 5. 自动安装 imageio-ffmpeg（静默安装到用户目录）
+    import subprocess as _sub
+    try:
+        console.print("[yellow]FFmpeg 未找到，正在自动安装 imageio-ffmpeg...[/yellow]")
+        _sub.run(
+            [sys.executable, "-m", "pip", "install", "--quiet", "imageio-ffmpeg"],
+            capture_output=True, timeout=60,
+        )
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and Path(exe).exists():
+            console.print(f"[green]✓ FFmpeg 已安装: {exe}[/green]")
+            return str(exe)
+    except Exception as e:
+        pass
+
+    raise RuntimeError(
+        "找不到 FFmpeg！请确保已安装 ffmpeg 并加入 PATH，"
+        "或运行: pip install imageio-ffmpeg"
+    )
+
+
+def _run_ffmpeg(cmd: list, timeout: int = 300) -> subprocess.CompletedProcess:
+    """运行 ffmpeg 命令，统一处理编码和超时（Windows 兼容）"""
+    return subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+
+
+def _get_audio_duration(filepath: Path) -> float:
+    """通过 ffmpeg 获取音频时长（秒），不需要 ffprobe"""
+    ff = _get_ffmpeg_cmd()
+    cmd = [ff, "-i", str(filepath), "-f", "null", "-"]
+    r = _run_ffmpeg(cmd, timeout=30)
+    match = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", r.stderr)
+    if match:
+        h, m, s = float(match.group(1)), float(match.group(2)), float(match.group(3))
+        return h * 3600 + m * 60 + s
+    return 0.0
+
+
+def _get_project_temp_dir() -> Path:
+    """获取项目临时目录（自动创建）"""
+    d = ROOT / "temp"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 # ──────────────────────────── 音频合并 ────────────────────────────
 
+def _strip_mp3_id3(data: bytes) -> bytes:
+    """去掉 MP3 文件的 ID3v2 标签头（若有），返回纯帧数据。"""
+    if len(data) < 3 or data[:3] != b"ID3":
+        return data
+    # ID3v2 头部: "ID3" (3) + version (2) + flags (1) + size (4, synchsafe int)
+    if len(data) < 10:
+        return data
+    tag_size = (data[6] << 21) | (data[7] << 14) | (data[8] << 7) | data[9]
+    return data[10 + tag_size:]
+
+
 def merge_audio_segments(
-    segment_files: list[Path], output_path: Path
+    segment_files: list[tuple[Path, str]], output_path: Path
 ) -> list[dict]:
     """
-    用 pydub 拼接所有段落音频，返回时间轴 JSON。
-    时间轴格式：[{"label": "HOOK", "start": 0.0, "end": 3.5}, ...]
+    纯 Python 二进制拼接 MP3 文件，返回时间轴。
+    不用 ffmpeg concat（Windows 下每种 concat 方式都有坑），不用 pydub（缺 ffprobe）。
+    Edge-TTS 输出的是干净 MP3 帧，可以直接拼接。
     """
-    try:
-        from pydub import AudioSegment
-    except ImportError:
-        raise ImportError("请安装 pydub: pip install pydub")
+    if not segment_files:
+        raise ValueError("没有音频段落可合并")
 
-    combined = AudioSegment.empty()
+    if len(segment_files) == 1:
+        shutil.copy2(str(segment_files[0][0]), str(output_path))
+    else:
+        with open(output_path, "wb") as out:
+            for i, (seg_file, _) in enumerate(segment_files):
+                data = seg_file.read_bytes()
+                if i > 0:
+                    # 非首文件需要去掉 ID3 标签头，避免播放器混乱
+                    data = _strip_mp3_id3(data)
+                out.write(data)
+
+    # 构建时间轴
     timeline = []
-    current_ms = 0
-
+    current_s = 0.0
     for seg_file, label in segment_files:
-        audio = AudioSegment.from_file(str(seg_file))
-        duration_ms = len(audio)
+        dur = _get_audio_duration(seg_file)
         timeline.append({
             "label": label,
-            "start": round(current_ms / 1000, 3),
-            "end": round((current_ms + duration_ms) / 1000, 3),
+            "start": round(current_s, 3),
+            "end": round(current_s + dur, 3),
         })
-        combined += audio
-        current_ms += duration_ms
+        current_s += dur
 
-    combined.export(str(output_path), format="mp3", bitrate="192k")
     return timeline
 
 
@@ -427,7 +574,10 @@ def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status
     ) as progress:
         task = progress.add_task("合成语音段落", total=len(segments))
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        # 项目内临时目录（不污染系统 Temp）
+        tmp_dir = str(_get_project_temp_dir() / f"tts_{topic_id}")
+        os.makedirs(tmp_dir, exist_ok=True)
+        try:
             tmp_path = Path(tmp_dir)
 
             for seg in segments:
@@ -449,6 +599,12 @@ def synthesize_audio(channel: str, topic_id: str, config: dict, no_update_status
             progress.update(task, description="合并音频段落...")
             output_audio = audio_dir / f"{topic_id}.mp3"
             timeline = merge_audio_segments(segment_files, output_audio)
+        finally:
+            # Windows 下忽略删除错误（文件句柄可能未释放）
+            try:
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+            except Exception:
+                pass
 
     # 时间轴中加入 index 字段（对应分镜编号）
     for i, item in enumerate(timeline):

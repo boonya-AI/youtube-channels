@@ -173,47 +173,8 @@
         </div>
       </div>
 
-      <!-- ═══ YouTube 授权 ═══ -->
-      <div class="glass glass-glow settings-section">
-        <div class="settings-section-header" onclick="toggleSection('youtubeSection')">
-          <span class="settings-section-icon">📺</span>
-          <div>
-            <div class="settings-section-title">YouTube 频道授权</div>
-            <div class="settings-section-desc">上传视频到 YouTube 需要的 OAuth2 授权</div>
-          </div>
-          <span class="settings-section-toggle" id="youtubeSectionToggle">▼</span>
-        </div>
-        <div class="settings-section-body" id="youtubeSection">
-          <div class="settings-form">
-            <div class="form-group">
-              <label>当前授权状态</label>
-              <div id="youtubeAuthStatus" style="padding:12px;background:var(--bg);border-radius:8px;font-size:14px">
-                <span class="spinner" style="width:14px;height:14px;border-width:2px;vertical-align:middle"></span> 加载中...
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label>上传 OAuth2 凭据文件 (credentials.json)</label>
-              <div class="form-hint" style="margin-bottom:8px">
-                1. 访问 <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a><br>
-                2. 创建项目 → 启用 YouTube Data API v3<br>
-                3. 创建凭据 → OAuth 客户端 ID → 桌面应用程序<br>
-                4. 下载 JSON 文件，将内容粘贴到下方
-              </div>
-              <textarea id="youtubeCredentialsJson" rows="6" placeholder='{"installed":{"client_id":"...","project_id":"...","auth_uri":"...","token_uri":"...","auth_provider_x509_cert_url":"...","client_secret":"..."}}'></textarea>
-              <button class="btn btn-secondary" style="margin-top:8px" onclick="uploadCredentials()">📤 上传凭据</button>
-            </div>
-
-            <div class="form-group">
-              <label>YouTube 频道授权</label>
-              <div class="form-hint" style="margin-bottom:8px">上传 credentials.json 后，点击按钮在浏览器中完成 Google 账号授权</div>
-              <button class="btn btn-success" id="btnYoutubeAuth" onclick="startYoutubeAuth()" disabled>🔑 授权 YouTube 频道</button>
-            </div>
-
-            <div id="youtubeChannelInfo" style="display:none;padding:12px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);border-radius:8px;margin-top:12px">
-            </div>
-          </div>
-        </div>
+      <div class="form-hint" style="padding:16px;background:var(--bg);border-radius:8px">
+        💡 YouTube 频道授权已移至「频道矩阵 → 频道详情」，因为授权是频道的属性，每个频道独立持有凭据与 token。
       </div>
 
     </div>
