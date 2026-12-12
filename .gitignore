@@ -61,3 +61,27 @@ data/
 
 # 文生图中间产物（原图，体积大）
 channels/**/images/**/_gen/
+
+# 一次性调试/验证脚本与临时产物（非产品代码，不入库）
+debug_*.py
+fix_004*.py
+generate_004*
+make_004_simple.py
+run_compose_004.bat
+test_*
+output.txt
+nul
+
+# 清理操作的备份归档（可恢复，但不入库）
+.workbuddy/trash/
+
+# 本地临时工作目录（浏览器 profile、视频分段、截图等）
+temp/
+
+# 沙盒演练与合成中间产物（可重建，不入库）
+channels/lab/audio/
+channels/lab/images/
+channels/lab/scripts/
+channels/lab/staging/
+channels/lab/videos/
+channels/**/audio/*_shots/
