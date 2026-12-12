@@ -1,16 +1,16 @@
 @echo off
-REM YouTube Channels Web 启动脚本（v1.0）
-REM 统一使用项目专属 .venv，不再依赖硬编码的 Python 路径
+REM YouTube Channels Web 启动脚本（v1.1）
+REM 优先使用项目专属 .venv；若尚未创建，回退到已装依赖的系统 Python39
 
 cd /d "%~dp0"
 
-set PY=.venv\Scripts\python.exe
+set "PY=.venv\Scripts\python.exe"
+if not exist "%PY%" set "PY=C:\Users\Administrator\AppData\Local\Programs\Python\Python39\python.exe"
 
 if not exist "%PY%" (
-    echo [ERROR] 找不到项目虚拟环境: %PY%
-    echo.
-    echo 请先运行 bootstrap 初始化环境：
-    echo   bootstrap.bat
+    echo [ERROR] 找不到可用的 Python，无法启动
+    echo    tried: .venv\Scripts\python.exe
+    echo    tried: C:\Users\Administrator\AppData\Local\Programs\Python\Python39\python.exe
     echo.
     pause
     exit /b 1

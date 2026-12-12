@@ -331,11 +331,21 @@ const _metricIcons = {
   published: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>',
 };
 
+const _nextIcons = {
+  accent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-14 9z"/></svg>',
+  warn:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/></svg>',
+  neutral:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z"/></svg>',
+  ok:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>',
+};
+
 async function loadDashboardHome(){
   const statsEl = $('homeStats');
   if(!statsEl) return;
   try{
-    const channels = await api('/channels');
+    const [channels, runs] = await Promise.all([
+      api('/channels'),
+      api('/pipeline/runs?limit=60').catch(()=>[]),
+    ]);
     const details = await Promise.all(channels.map(async ch=>{
       try{ return await api('/channels/'+ch.name+'/detail'); }
       catch(e){ return {name:ch.name, display_name:ch.display_name,
@@ -345,39 +355,129 @@ async function loadDashboardHome(){
     const totalVideos  = details.reduce((n,d)=>n+(d.assets?.videos||0),0);
     const totalPub     = details.reduce((n,d)=>n+(d.topics?.status_counts?.published||0),0);
     const authorized   = details.filter(d=>d.auth?.authorized).length;
+    const readyCount   = details.reduce((n,d)=>n+(d.topics?.status_counts?.ready||0),0);
+    const pendingCount = details.reduce((n,d)=>n+(d.topics?.status_counts?.pending||0),0);
+    const failedRuns   = (Array.isArray(runs)?runs:[]).filter(r=>{
+      const s = String(r.status||r.state||'').toLowerCase();
+      return s.includes('fail')||s.includes('error')||s.includes('abort');
+    });
+    // lab 是沙盒频道（设计上不授权、成片为占位图），不计入发布待办
+    const isSandbox = d => d.name === 'lab';
+    const unauth = details.filter(d=>!d.auth?.authorized && !isSandbox(d));
 
+    // 拉取已就绪内容明细，供「下一步」与待办展示标题
+    const readyItems = [];
+    await Promise.all(details.filter(d=>(d.topics?.status_counts?.ready||0)>0 && !isSandbox(d)).map(async d=>{
+      try{
+        const items = await api('/content?channel='+encodeURIComponent(d.name)+'&status=ready');
+        (Array.isArray(items)?items:[]).forEach(it=>readyItems.push(it));
+      }catch(e){}
+    }));
+
+    // ① 统计卡（可点击直达）
     const cards = [
-      ['channels', '频道总数', channels.length],
-      ['auth', '已授权', authorized],
-      ['topics', '选题总数', totalTopics],
-      ['videos', '成片总数', totalVideos],
-      ['published', '已发布', totalPub],
+      ['channels','频道总数',channels.length,"switchModule('channels')"],
+      ['auth','已授权',authorized,"switchModule('channels')"],
+      ['topics','选题总数',totalTopics,"switchModule('content','topics')"],
+      ['videos','成片总数',totalVideos,"switchModule('content','videos')"],
+      ['published','已发布',totalPub,"switchModule('content','videos')"],
     ];
-    statsEl.innerHTML = cards.map(([key,label,val])=>
-      `<div class="glass metric-card">
+    statsEl.innerHTML = cards.map(([key,label,val,act])=>
+      `<button class="glass metric-card stat-card" onclick="${act}" title="点击前往${label}">
         <div class="metric-icon">${_metricIcons[key]}</div>
         <div class="metric-value">${val}</div>
         <div class="metric-label">${label}</div>
-      </div>`).join('');
+        <span class="stat-arrow">→</span>
+      </button>`).join('');
 
+    // ② 下一步行动：按优先级给出最该做的一件事
+    const nextEl = $('homeNext');
+    if(nextEl){
+      let next;
+      if(readyItems.length){
+        const it = readyItems[0];
+        next = {tag:'现在该做', tone:'accent',
+          title:`有 ${readyItems.length} 条视频已就绪，可以发布`,
+          desc:`${it.topic||'未命名选题'} · ${it.channel||''}`,
+          btn:'去发布', act:"switchModule('publishing')"};
+      }else if(failedRuns.length){
+        next = {tag:'需要关注', tone:'warn',
+          title:`${failedRuns.length} 个任务执行失败`,
+          desc:'从失败的那一步续跑，不必从头再来',
+          btn:'去处理', act:"switchModule('production','queue')"};
+      }else if(unauth.length){
+        const d = unauth[0];
+        next = {tag:'先做这个', tone:'warn',
+          title:`${d.display_name||d.name} 尚未完成授权`,
+          desc:'授权后才能真正发布到 YouTube',
+          btn:'去授权', act:`switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)`};
+      }else if(pendingCount>0){
+        next = {tag:'继续生产', tone:'neutral',
+          title:`还有 ${pendingCount} 条选题待生产`,
+          desc:'选一条跑完整流水线：脚本 → 图片 → 配音 → 成片',
+          btn:'去选题池', act:"switchModule('content','topics')"};
+      }else{
+        next = {tag:'一切就绪', tone:'ok',
+          title:'当前没有待办', desc:'可以生成新选题，保持频道更新',
+          btn:'生成选题', act:"switchModule('content','topics')"};
+      }
+      nextEl.className = 'next-action tone-'+next.tone;
+      nextEl.innerHTML = `
+        <div class="na-icon">${_nextIcons[next.tone]||_nextIcons.neutral}</div>
+        <div class="na-body">
+          <div class="na-tag">${next.tag}</div>
+          <div class="na-title">${next.title}</div>
+          <div class="na-desc">${next.desc}</div>
+        </div>
+        <button class="btn btn-primary na-btn" onclick="${next.act}">${next.btn} <span>→</span></button>`;
+    }
+
+    // ③ 频道一览（可点击进详情）
     const chEl = $('homeChannels');
     if(chEl) chEl.innerHTML = details.length ? details.map(d=>{
       const a = d.auth||{};
       const dot = a.authorized?'dot-ok':(a.token_exists?'dot-warn':'dot-off');
-      return `<div class="row">
+      const act = `switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)`;
+      return `<div class="row channel-row" onclick="${act}" title="点击进入频道详情">
         <span><span class="dot ${dot}"></span>${d.display_name||d.name} <span class="muted">(${d.name})</span></span>
         <span class="muted">${d.topics?.total||0} 选题 · ${d.assets?.videos||0} 成片</span>
       </div>`;
-    }).join('') : '<div class="muted">还没有频道，去「频道矩阵」新建。</div>';
+    }).join('') : '<div class="empty-state"><div>还没有频道。</div><button class="btn btn-primary" onclick="switchModule(\'channels\')">去新建频道</button></div>';
 
+    // ④ 待办事项（真实可执行）
     const todos = [];
-    details.forEach(d=>{
-      if(!d.auth?.credentials_uploaded) todos.push(`<div class="row"><span class="dot dot-off"></span>${d.display_name||d.name} 未上传凭据 <button class="btn btn-ghost" style="margin-left:auto;font-size:11px" onclick="switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)">去处理</button></div>`);
-      else if(!d.auth?.authorized) todos.push(`<div class="row"><span class="dot dot-warn"></span>${d.display_name||d.name} 待完成授权 <button class="btn btn-ghost" style="margin-left:auto;font-size:11px" onclick="switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)">去授权</button></div>`);
+    if(readyItems.length){
+      const it = readyItems[0];
+      todos.push({dot:'dot-warn', text:`待发布：${it.topic||it.id}`,
+        btn:'去发布', act:"switchModule('publishing')"});
+    }
+    if(failedRuns.length){
+      todos.push({dot:'dot-off', text:`${failedRuns.length} 个任务失败，可断点续跑`,
+        btn:'去续跑', act:"switchModule('production','queue')"});
+    }
+    unauth.forEach(d=>{
+      const hasToken = !!d.auth?.token_exists;
+      todos.push({dot:hasToken?'dot-warn':'dot-off',
+        text:`${d.display_name||d.name} ${hasToken?'待完成授权':'未上传凭据'}`,
+        btn:'去处理', act:`switchModule('channels');setTimeout(()=>selectChannelPage('${d.name}'),300)`});
     });
-    if(!todos.length) todos.push('<div class="row"><span class="dot dot-ok"></span>所有频道授权就绪</div>');
+    if(pendingCount>0){
+      todos.push({dot:'dot-ok', text:`${pendingCount} 条选题待生产`,
+        btn:'去选题池', act:"switchModule('content','topics')"});
+    }
+    if(!todos.length){
+      todos.push({dot:'dot-ok', text:'一切就绪，暂无待办',
+        btn:'生成选题', act:"switchModule('content','topics')"});
+    }
     const todoEl = $('homeTodos');
-    if(todoEl) todoEl.innerHTML = todos.join('');
+    if(todoEl) todoEl.innerHTML = todos.map(t=>
+      `<div class="todo-row">
+        <span class="dot ${t.dot}"></span>
+        <span class="todo-text">${t.text}</span>
+        <button class="btn btn-ghost todo-btn" onclick="${t.act}">${t.btn} →</button>
+      </div>`).join('');
+    const cntEl = $('homeTodoCount');
+    if(cntEl) cntEl.textContent = todos.length ? `· ${todos.length} 项` : '';
   }catch(e){
     statsEl.innerHTML = `<div style="color:var(--red);grid-column:1/-1">加载失败：${e.message}</div>`;
   }
@@ -404,7 +504,7 @@ async function loadChannelsPage(){
   try{ _allChannels = await api('/channels'); }
   catch(e){ _allChannels = []; toast('加载频道失败：'+e.message,'error'); }
 
-  // 顶部全局下拉已移除，频道上下文下沉到各页面；此处不再操作 globalChannel
+  // 频道上下文下沉到各页面
   if(_allChannels.length && !currentChannel) currentChannel = _allChannels[0].name;
 
   const wrap = $('channelCards');
@@ -551,9 +651,83 @@ function renderCalendar(){
   grid.innerHTML = html;
 }
 
+/** 发布中心 · 待发布内容预览卡：频道身份 + 封面 + 内容要点 + 发布动作 */
+async function renderPublishPreview(){
+  const box = $('publishPreview');
+  if(!box) return;
+  try{
+    const data = await api('/publish/preview');
+    if(!data.total){
+      box.innerHTML = `<div class="glass panel empty-state">
+        <div>当前没有待发布的成片。先去流水线把一条选题做成视频。</div>
+        <button class="btn btn-primary" onclick="switchModule('production','pipeline')">去生产视频</button></div>`;
+      return;
+    }
+    const fmtDur = s => s ? `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}` : '—';
+    box.innerHTML = data.items.map(it=>{
+      const q = it.quality||{};
+      const qBadge = q.verdict==='pass'
+        ? `<span class="pp-badge ok">✓ 质量通过 ${q.score||''}</span>`
+        : `<span class="pp-badge warn">质量 ${q.verdict||'待检'}</span>`;
+      const authBadge = it.authorized
+        ? `<span class="pp-badge ok">✓ 已授权</span>`
+        : `<span class="pp-badge warn">未授权</span>`;
+      const thumb = it.thumbnail_url
+        ? `<img src="${it.thumbnail_url}" alt="封面预览" class="pp-thumb">`
+        : `<div class="pp-thumb pp-thumb-empty">暂无封面</div>`;
+      const points = (it.key_points||[]).slice(0,3).map(p=>`<li>${p}</li>`).join('');
+      const kws = (it.keywords||[]).slice(0,5).map(k=>`<span class="pp-kw">${k}</span>`).join('');
+      return `<div class="glass pp-card">
+        <div class="pp-cover">
+          ${thumb}
+          <span class="pp-dur">${fmtDur(it.duration_sec)}</span>
+        </div>
+        <div class="pp-body">
+          <div class="pp-channel">
+            <span class="pp-avatar">${(it.channel_name||'频').slice(0,1)}</span>
+            <span class="pp-channel-name">${it.channel_name||it.channel}</span>
+            <span class="pp-handle">${it.channel_handle||''}</span>
+            ${authBadge}
+          </div>
+          <div class="pp-title">${it.title}</div>
+          <div class="pp-hook">${it.hook||''}</div>
+          <div class="pp-meta">
+            ${qBadge}
+            <span class="pp-badge">${it.category||''}</span>
+            <span class="pp-badge">${it.size_mb} MB</span>
+          </div>
+          ${points?`<ul class="pp-points">${points}</ul>`:''}
+          ${kws?`<div class="pp-kws">${kws}</div>`:''}
+        </div>
+        <div class="pp-actions">
+          <button class="btn btn-primary" onclick="switchModule('content','videos')">查看视频</button>
+          <button class="btn btn-secondary" onclick="previewVideo('${it.channel}','${it.topic_id}','${it.title}')">播放成片</button>
+          <button class="btn btn-ghost" onclick="switchModule('publishing');setTimeout(()=>{const e=\$('pfChannel');if(e)e.value='${it.channel}';const t=\$('pfTopic');if(t)t.value='${it.topic_id}'},200)">发布预检</button>
+        </div>
+      </div>`;
+    }).join('');
+  }catch(e){
+    box.innerHTML = `<div class="glass panel" style="color:var(--red)">预览加载失败：${e.message}</div>`;
+  }
+}
+
+/** 弹出播放成片 */
+function previewVideo(channel, topicId, title){
+  const url = `/channels/${channel}/videos/${topicId}.mp4`;
+  const modal = $('previewVideoModal');
+  if(modal) modal.style.display = 'flex';
+  const box = $('previewVideoBody');
+  if(box) box.innerHTML = `
+    <h3 style="margin:0 0 12px;font-size:14px">${title}</h3>
+    <video src="${url}" controls autoplay style="width:100%;max-height:60vh;border-radius:var(--radius-sm);background:#000"></video>
+    <div class="muted" style="font-size:11px;margin-top:8px">频道 ${channel} · 本地成片预览（未发布）</div>`;
+}
+function closePreviewVideo(){ const m=$('previewVideoModal'); if(m) m.style.display='none'; }
+
 async function loadPublishing(){
   const statsEl = $('publishStats');
   loadPublishingGuard();
+  renderPublishPreview();
   if(!statsEl) return;
   try{
     _schedulesCache = await api('/publish/schedules');
@@ -611,7 +785,17 @@ async function loadPublishingGuard(){
       ? '总开关已开启：upload 步骤将真实调用 YouTube 上传 API，请谨慎。'
       : '平台级总开关默认关闭，仅允许预检与 dry-run。');
     const btn = $('guardToggleBtn');
-    if(btn) btn.textContent = on ? '关闭真实发布' : '开启真实发布';
+    if(btn){
+      btn.textContent = on ? '关闭真实发布' : '⚠ 开启真实发布';
+      btn.className = on ? 'btn btn-secondary' : 'btn btn-danger';
+    }
+    const badge = $('guardBadge');
+    if(badge){
+      badge.textContent = on ? '闸门已开启' : '闸门关闭';
+      badge.style.background = on ? 'rgba(248,81,73,.14)' : 'rgba(210,153,34,.14)';
+      badge.style.color = on ? 'var(--red)' : 'var(--yellow)';
+      badge.style.borderColor = on ? 'rgba(248,81,73,.32)' : 'rgba(210,153,34,.32)';
+    }
     const sel = $('pfChannel');
     if(sel && !sel.options.length){
       const channels = await api('/channels');
@@ -963,31 +1147,6 @@ function _fillChannelSelect(el, channels, withPlaceholder){
   });
 }
 
-function onChannelChange(){
-  const gch = $('globalChannel');
-  currentChannel = gch ? gch.value : '';
-  // 同步所有可能存在的频道选择器
-  const pch = $('pipelineChannel');
-  if(pch) pch.value = currentChannel;
-  const vch = $('videoChannel');
-  if(vch) vch.value = currentChannel;
-  if(currentChannel) updateGuide(2);
-  else updateGuide(1);
-  // 根据当前模块刷新对应内容
-  _refreshCurrentTab();
-}
-
-function _refreshCurrentTab(){
-  switch(currentSubTab){
-    case 'list':      currentTab==='channels' ? loadChannelsPage() : loadVideosPage(); break;
-    case 'videos':    loadVideosPage(); break;
-    case 'topics':    loadTopics(); break;
-    case 'detail':    loadChannelDetail(); break;
-    case 'pipeline':  syncPipelineChannel(); refreshPipelineStatus(); break;
-    // 工具页、工作台、发布/数据/素材页与当前频道切换无强依赖，无需强制刷新
-  }
-}
-
 function syncPipelineChannel(){
   // 同步流水线频道选择器
   const pch = $('pipelineChannel');
@@ -1028,9 +1187,6 @@ async function refreshPipelineStatus(){
 
 function onPipelineChannelChange(){
   currentChannel = $('pipelineChannel').value;
-  // 同步顶部导航频道选择器
-  const gch = $('globalChannel');
-  if(gch) gch.value = currentChannel;
   refreshPipelineStatus();
 }
 
@@ -1229,8 +1385,14 @@ async function loadDashboard(){
 }
 
 // 从总览跳转到流水线并自动填入选题ID
-async function goToPipeline(topicId){
+async function goToPipeline(topicId, channel){
+  // 跨频道视频库点「生产」时，先把流水线频道切到该视频所属频道
+  if(channel){
+    currentChannel = channel;
+    try{ syncPipelineChannel(); }catch(e){}
+  }
   await switchTab('pipeline');
+  if(channel){ try{ syncPipelineChannel(); }catch(e){} }
   const el = $('pipelineTopicId');
   if(el){ el.value = topicId; onTopicIdChange(); }
   updateGuide(3);
@@ -1248,9 +1410,11 @@ async function loadVideosPage(){
   const sel = $('videoChannel');
   if(sel && sel.options.length <= 1){
     _fillChannelSelect(sel, _allChannels, true);
-    if(currentChannel) sel.value = currentChannel;
+    // 视频库是跨频道汇总视图：默认「全部频道」，避免只看到当前频道而漏掉别的频道成片
+    if(sel.options[0]) sel.options[0].text = '全部频道';
+    sel.value = '';
   }
-  const channel = sel ? sel.value : currentChannel;
+  const channel = sel ? sel.value : '';  // 空 = 全部频道
   const statusEl = $('videoStatusFilter');
   const status = statusEl ? statusEl.value : 'all';
 
@@ -1274,21 +1438,33 @@ async function loadVideosPage(){
       const v = r.estimated_virality||0;
       const vColor = v>=8?'var(--green)':v>=6?'var(--yellow)':'var(--text-dim)';
       const file = r.has_video
-        ? '<span style="color:var(--green)"> 本地成片</span>'
+        ? '<span style="color:var(--green)">● 本地成片</span>'
         : '<span style="color:var(--text-dim)">—</span>';
-      const views = r.video_url
-        ? `<a href="${r.video_url}" target="_blank" style="color:var(--accent-hover)">${(r.views||0).toLocaleString()} ↗</a>`
-        : `<span style="color:var(--text-dim)">${(r.views||0).toLocaleString()}</span>`;
-      return `<tr class="clickable" onclick="pickVideo('${r.id}','${r.channel}')">
+      const safeTitle = (r.topic||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+      const channel = (r.channel||'').replace(/'/g,"\\'");
+      // 「播放」列：本地成片直接播本地；已发布走 YouTube；都没有则显示播放量
+      let playCell = `<span style="color:var(--text-dim)">${(r.views||0).toLocaleString()}</span>`;
+      if(r.local_video_url){
+        playCell = `<button class="btn btn-primary" style="font-size:11px;padding:4px 11px"
+             onclick="event.stopPropagation();playVideo('${r.local_video_url}','${safeTitle}')">▶ 播放</button>`;
+      } else if(r.video_id){
+        playCell = `<a class="btn btn-secondary" style="font-size:11px;padding:4px 11px;text-decoration:none"
+             href="https://www.youtube.com/watch?v=${r.video_id}" target="_blank" onclick="event.stopPropagation()">▶ YouTube</a>`;
+      }
+      // 状态友好化：ready 让「待发布」一眼可见
+      const statusText = ({ready:'待发布', scheduled:'已排期', published:'已发布',
+                           pending:'待选题', scripting:'写脚本中', producing:'生产中', archived:'已归档'})[r.status||''] || (r.status||'');
+      return `<tr class="clickable" onclick="pickVideo('${r.id}','${channel}')">
         <td style="color:var(--accent-hover);font-weight:600">${r.id}</td>
         <td style="color:var(--text-dim)">${r.channel}</td>
         <td>${r.topic||''}</td>
         <td><span style="color:${vColor};font-weight:700">${v}</span></td>
-        <td><span class="status-badge s-${r.status||''}">${r.status||''}</span></td>
+        <td><span class="status-badge s-${r.status||''}">${statusText}</span></td>
         <td>${file}</td>
-        <td>${views}</td>
-        <td><button class="btn btn-secondary" style="font-size:11px;padding:4px 10px"
-             onclick="event.stopPropagation();goToPipeline('${r.id}')">▶ 生产</button></td>
+        <td>${playCell}</td>
+        <td><div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn btn-ghost" style="font-size:11px;padding:4px 10px"
+             onclick="event.stopPropagation();goToPipeline('${r.id}','${channel}')">生产</button></div></td>
       </tr>`;
     }).join('');
   }catch(e){
@@ -1300,7 +1476,6 @@ async function loadVideosPage(){
 function pickVideo(tid, channel){
   // 切换当前频道到该视频所属频道，保证详情查询走对频道
   currentChannel = channel;
-  const g = $('globalChannel'); if(g) g.value = channel;
   const vsel = $('videoChannel'); if(vsel) vsel.value = channel;
   $('detailTopicId').value = tid;
   $('changeTopicId').value = tid;
@@ -1309,8 +1484,8 @@ function pickVideo(tid, channel){
 
 function onVideoChannelChange(){
   const v = $('videoChannel').value;
-  currentChannel = v;
-  const g = $('globalChannel'); if(g) g.value = v;
+  // 「全部频道」仅作为视频库筛选，不改写全局当前频道，避免其它模块失去频道上下文
+  if(v) currentChannel = v;
   loadVideosPage();
 }
 
@@ -1734,6 +1909,7 @@ function renderVideos(){
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${v.video_url?`<button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="playVideo('${v.video_url}','${(v.title||'').replace(/'/g,"\\'")}')">▶ 播放</button>`:''}
             <button class="btn btn-secondary" style="font-size:11px;padding:5px 10px" onclick="openThumbModal('${v.topic_id}','${(v.title||'').replace(/'/g,"\\'")}')"> 封面</button>
+            ${v.quality?`<button class="btn ${v.quality.human_approved?'btn-secondary':'btn-primary'}" style="font-size:11px;padding:5px 10px" onclick="reviewQuality('${v.topic_id}',${v.quality.human_approved})" title="人工审核质量门禁">${v.quality.human_approved?'✓ 已审核':' 审核'}</button>`:''}
             ${v.video_id?`<a class="btn btn-secondary" style="font-size:11px;padding:5px 10px;text-decoration:none" href="https://www.youtube.com/watch?v=${v.video_id}" target="_blank"> YouTube</a>`:''}
           </div>
         </div>
@@ -1741,24 +1917,51 @@ function renderVideos(){
   }).join('');
 }
 
+async function reviewQuality(topicId, alreadyApproved){
+  const ch = currentChannel;
+  let approved = true, note = '';
+  if(alreadyApproved){
+    // 已审核 -> 提供撤销确认
+    if(!confirm(`ID ${topicId} 已通过人工审核，是否撤销审核？撤销后将被质量门禁拦截，无法发布。`)) return;
+    approved = false;
+    note = '人工撤销审核';
+  } else {
+    const reason = prompt(`人工审核 ID ${topicId}：\n确认内容事实、合规与封面无误后输入备注（可留空），取消则放弃：`);
+    if(reason === null) return;
+    note = reason || '人工审核通过';
+    if(!confirm(`确认通过 ID ${topicId} 的质量审核？\n\n注意：这只是允许进入待发布队列，不会立即上传到 YouTube。`)) return;
+  }
+  try{
+    const r = await api(`/quality/${ch}/${topicId}/review`, {
+      method:'POST', body: JSON.stringify({approved, note})
+    });
+    toast(approved ? `✓ 已通过审核，verdict=${r.verdict||'pass'}` : '已撤销审核', approved?'success':'warning');
+    loadVideosPage();
+  }catch(e){ toast('审核失败：'+e.message, 'error'); }
+}
+
 function playVideo(url, title){
-  // 简易播放弹窗
+  // 播放弹窗（复用全局 .modal-mask 定位样式）
   let modal = $('videoPlayerModal');
   if(!modal){
     modal = document.createElement('div');
     modal.id = 'videoPlayerModal';
-    modal.className = 'modal';
-    modal.innerHTML = `<div class="modal-content" style="max-width:900px">
+    modal.className = 'modal-mask';
+    modal.onclick = function(e){ if(e.target === this) closeVideoPlayer(); };
+    modal.innerHTML = `<div class="glass modal-box" style="max-width:920px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h3 id="videoPlayerTitle" style="font-size:16px;font-weight:600"></h3>
-        <button class="btn btn-secondary" style="font-size:12px" onclick="closeVideoPlayer()">× 关闭</button>
+        <h3 id="videoPlayerTitle" style="font-size:15px;font-weight:600;margin:0"></h3>
+        <button class="btn btn-ghost" style="font-size:12px" onclick="closeVideoPlayer()">✕ 关闭</button>
       </div>
-      <video id="videoPlayerEl" controls style="width:100%;border-radius:8px"></video>
+      <video id="videoPlayerEl" controls autoplay playsinline style="width:100%;border-radius:var(--radius-sm);background:#000;max-height:70vh"></video>
+      <div class="muted" style="font-size:11px;margin-top:8px">本地成片预览 · 未发布的视频仅存于本机</div>
     </div>`;
     document.body.appendChild(modal);
   }
   $('videoPlayerTitle').textContent = title||'视频预览';
-  $('videoPlayerEl').src = url;
+  const el = $('videoPlayerEl');
+  el.src = url;
+  el.load();
   modal.style.display = 'flex';
 }
 function closeVideoPlayer(){
@@ -1982,8 +2185,10 @@ async function loadYoutubeStatus(){
           channelInfo.innerHTML = `<span class="dot dot-ok"></span><strong>已授权</strong> — 频道 ID: ${status.channel_id}`;
         }
       }
-    } else if(status.token_exists && status.token_expired){
-      html += line('dot-warn', 'Token 已过期，请重新授权');
+    } else if(status.token_expired && status.refreshable && !status.needs_reauth){
+      html += line('dot-ok', 'Token 已过期，等待自动续期');
+    } else if(status.needs_reauth){
+      html += line('dot-warn', status.warning || 'Token 续期失败，请重新授权');
     } else {
       html += line('dot-warn', '尚未授权，请先上传凭据后点击授权按钮');
     }

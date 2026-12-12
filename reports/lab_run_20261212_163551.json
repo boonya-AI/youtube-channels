@@ -1,0 +1,77 @@
+{
+  "channel": "lab",
+  "generated_at": "2026-12-12T16:35:51",
+  "mode": "dry-run",
+  "topics": 1,
+  "steps_per_topic": 7,
+  "success_topics": 1,
+  "success_rate": 1.0,
+  "failed_steps": {},
+  "avg_step_seconds": 9.81,
+  "real_upload": false,
+  "records": [
+    {
+      "topic_id": "001",
+      "step": "topics",
+      "label": "选题选取",
+      "ok": true,
+      "skipped": false,
+      "detail": "从待处理选题池选取",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "script",
+      "label": "生成脚本",
+      "ok": true,
+      "skipped": false,
+      "detail": "完成",
+      "seconds": 2.52
+    },
+    {
+      "topic_id": "001",
+      "step": "images",
+      "label": "分镜图片",
+      "ok": true,
+      "skipped": false,
+      "detail": "完成",
+      "seconds": 31.2
+    },
+    {
+      "topic_id": "001",
+      "step": "audio",
+      "label": "TTS 配音",
+      "ok": true,
+      "skipped": false,
+      "detail": "完成",
+      "seconds": 18.3
+    },
+    {
+      "topic_id": "001",
+      "step": "video",
+      "label": "视频合成",
+      "ok": true,
+      "skipped": false,
+      "detail": "完成",
+      "seconds": 16.45
+    },
+    {
+      "topic_id": "001",
+      "step": "upload",
+      "label": "上传预演",
+      "ok": true,
+      "skipped": false,
+      "detail": "dry-run 预演完成，未调用 YouTube API",
+      "seconds": 0.22
+    },
+    {
+      "topic_id": "001",
+      "step": "analytics",
+      "label": "数据回流",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟记录：无真实发布数据，内容库共 3 条",
+      "seconds": 0.0
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "topic_id": "004",
+  "channel": "science-life",
+  "steps": {
+    "topics": {
+      "status": "done",
+      "at": "2026-06-02T23:07:48.147273"
+    },
+    "script": {
+      "status": "done",
+      "at": "2026-06-02T23:08:13.976639"
+    },
+    "images": {
+      "status": "done",
+      "at": "2026-06-02T23:18:21.240559"
+    },
+    "audio": {
+      "status": "done",
+      "at": "2026-06-02T23:39:03.452395"
+    },
+    "video": {
+      "status": "done",
+      "at": "2026-06-04T22:55:00",
+      "output": "channels/science-life/videos/004.mp4"
+    },
+    "upload": {
+      "status": "failed",
+      "at": "2026-12-10T23:15:48.220123",
+      "error": "sys.exit() called"
+    },
+    "analytics": {
+      "status": "done",
+      "at": "2026-12-10T23:15:43.606928"
+    }
+  },
+  "lock": null
+}

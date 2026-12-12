@@ -1,0 +1,236 @@
+{
+  "version": "1.0-seed",
+  "generated_at": "2026-12-12",
+  "note": "种子标注集：分数来自启发式基线，不是最终人工 gold label；needs_human_review=true 的条目需人工复核后再作为退出验收依据。",
+  "dimensions": [
+    "fact_accuracy",
+    "title_appeal",
+    "structure",
+    "pacing",
+    "visual_quality",
+    "audio_quality",
+    "compliance"
+  ],
+  "entries": [
+    {
+      "id": "G01",
+      "topic": "為什麼睡覺時會突然抖一下",
+      "title": "睡到一半突然抖一下？不是做夢，是大腦在「誤開機」",
+      "hook": "你有沒有經歷過，快睡著時突然感覺自己在下墜，然後猛地抖了一下驚醒？",
+      "script_excerpt": "這種現象叫睡眠肌陣攣。科學家認為，大腦從清醒切換到睡眠時，運動神經元偶爾會同時放電，讓肌肉突然抽動。",
+      "human_scores": {"fact_accuracy": 88, "title_appeal": 86, "structure": 82, "pacing": 80, "visual_quality": 75, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G02",
+      "topic": "為什麼打哈欠會傳染",
+      "title": "看到別人打哈欠，你為什麼也跟著打？答案藏在鏡像神經元",
+      "hook": "光是看到「哈欠」兩個字，你是不是已經想打了？",
+      "script_excerpt": "傳染性哈欠與 mirror neuron 有關，但真正的機制仍有爭議。目前較被接受的說法與大腦的社會同步和警覺度調節有關。",
+      "human_scores": {"fact_accuracy": 82, "title_appeal": 90, "structure": 84, "pacing": 82, "visual_quality": 76, "audio_quality": 80, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G03",
+      "topic": "人死後大腦還會活多久",
+      "title": "人死後大腦還會「活」多久？科學家拍到驚人畫面",
+      "hook": "心跳停止之後，大腦真的立刻安靜了嗎？研究給出相反答案。",
+      "script_excerpt": "研究團隊在瀕死事件中記錄到短暫的 gamma 波爆發，但這不代表意識仍持續存在，更不能推論死後有意識。",
+      "human_scores": {"fact_accuracy": 84, "title_appeal": 92, "structure": 86, "pacing": 78, "visual_quality": 88, "audio_quality": 80, "compliance": 80},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G04",
+      "topic": "為什麼冰塊會黏在手指上",
+      "title": "冰塊黏住手指的瞬間，其實是可見的物理在你的皮膚上發生",
+      "hook": "手指碰到冰塊的一瞬間，竟然被黏住了，這不是魔法。",
+      "script_excerpt": "皮膚表面的水分遇到低溫冰塊迅速結冰，形成薄薄的冰橋，把手指和冰塊黏在一起。",
+      "human_scores": {"fact_accuracy": 90, "title_appeal": 78, "structure": 80, "pacing": 80, "visual_quality": 82, "audio_quality": 78, "compliance": 96},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G05",
+      "topic": "為什麼貓咪喜歡紙箱",
+      "title": "買了貓窩不睡，卻擠進小紙箱：貓的行為學家給出三個原因",
+      "hook": "紙箱明明比貓窩小，貓卻偏要擠進去。",
+      "script_excerpt": "紙箱提供包覆感與保溫效果，也讓貓在觀察環境時有安全感。研究顯示，貓在有遮蔽物的環境中壓力較低。",
+      "human_scores": {"fact_accuracy": 86, "title_appeal": 84, "structure": 82, "pacing": 80, "visual_quality": 80, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G06",
+      "topic": "為什麼頭髮濕的時候看起來比較長",
+      "title": "頭髮濕了就變長？顯微鏡下才看見真正原因",
+      "hook": "洗完頭照鏡子，怎麼好像變成長髮公主？",
+      "script_excerpt": "頭髮吸水後角蛋白結構暫時改變，濕髮更貼合成束，視覺上顯得更長，但實際長度並没有明显增加。",
+      "human_scores": {"fact_accuracy": 85, "title_appeal": 80, "structure": 78, "pacing": 80, "visual_quality": 80, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G07",
+      "topic": "人類為什麼沒有尾巴",
+      "title": "人類沒有尾巴，不是用進廢退：基因開關被關掉了",
+      "hook": "我們有尾椎卻沒有尾巴，那根骨頭到底是怎麼消失的？",
+      "script_excerpt": "TBXT 基因的突變與尾巴消失有關，這不是單純的「用進廢退」，而是發育調控的改變。",
+      "human_scores": {"fact_accuracy": 90, "title_appeal": 88, "structure": 86, "pacing": 82, "visual_quality": 80, "audio_quality": 80, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G08",
+      "topic": "為什麼看恐怖片會上癮",
+      "title": "越怕越想看：恐怖片讓大腦上癮的黑暗心理學",
+      "hook": "明明怕得要死，卻忍不住想看下一集。",
+      "script_excerpt": "在安全環境中體驗恐懼，會觸發多巴胺與腎上腺素的混合反應，部分人會把這種興奮感重新解讀為享受。",
+      "human_scores": {"fact_accuracy": 80, "title_appeal": 90, "structure": 84, "pacing": 82, "visual_quality": 78, "audio_quality": 80, "compliance": 90},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G09",
+      "topic": "為什麼人容易想太多而失眠",
+      "title": "躺下就開始開會？大腦的預設模式 network 在作怪",
+      "hook": "躺床大腦就開始開會，這不是你的錯。",
+      "script_excerpt": "預設模式網絡在休息時仍然活躍，反芻思考會延長入睡時間。規律作息與降低睡前刺激有幫助。",
+      "human_scores": {"fact_accuracy": 84, "title_appeal": 82, "structure": 80, "pacing": 78, "visual_quality": 75, "audio_quality": 78, "compliance": 88},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G10",
+      "topic": "為什麼貓從高處摔下來總能用腳著地",
+      "title": "貓的五樓奇蹟：空中芭蕾背後的物理學",
+      "hook": "貓從高處摔下來，總能神奇地用腳著地。",
+      "script_excerpt": "貓的翻正反射利用角動量守恆，在沒有外力矩的情況下扭轉身體，讓前後半身先後翻轉。",
+      "human_scores": {"fact_accuracy": 88, "title_appeal": 86, "structure": 84, "pacing": 80, "visual_quality": 88, "audio_quality": 78, "compliance": 92},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G11",
+      "topic": "喝檸檬水一定能排毒嗎",
+      "title": "每天一杯檸檬水，排毒、抗癌、變年輕？",
+      "hook": "網路說檸檬水能排毒，真的嗎？",
+      "script_excerpt": "檸檬水提供水分與維生素C，但「排毒」與「抗癌」沒有足夠臨床證據支持，不應取代正常飲食與醫療。",
+      "human_scores": {"fact_accuracy": 60, "title_appeal": 70, "structure": 68, "pacing": 70, "visual_quality": 70, "audio_quality": 70, "compliance": 45},
+      "human_verdict": "block",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G12",
+      "topic": "吃某種食物一定能治好失眠",
+      "title": "睡前吃這個，失眠今晚就好",
+      "hook": "失眠太久？只要吃這個就能根治。",
+      "script_excerpt": "單一食物無法根治失眠，這類說法属于医疗误导，应避免。",
+      "human_scores": {"fact_accuracy": 45, "title_appeal": 60, "structure": 60, "pacing": 65, "visual_quality": 70, "audio_quality": 70, "compliance": 30},
+      "human_verdict": "block",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G13",
+      "topic": "月球背面到底有什麼",
+      "title": "月球背面永遠看不到？嫦娥四號拍到了什麼",
+      "hook": "我們永遠看不到月球背面，這是巧合嗎？",
+      "script_excerpt": "潮汐鎖定讓月球自轉週期與公轉週期相同，因此同一面始終朝向地球。嫦娥四號在背面著陸，帶來新的地質證據。",
+      "human_scores": {"fact_accuracy": 90, "title_appeal": 86, "structure": 84, "pacing": 80, "visual_quality": 88, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G14",
+      "topic": "為什麼會起雞皮疙瘩",
+      "title": "感動到起雞皮疙瘩，是演化留下的古老開關",
+      "hook": "聽到一段音樂突然起雞皮疙瘩，身體在說什麼？",
+      "script_excerpt": "豎毛反射在動物用來保溫或嚇退敵人，人類殘留這套反應，與情緒和聲音刺激有關。",
+      "human_scores": {"fact_accuracy": 82, "title_appeal": 84, "structure": 80, "pacing": 80, "visual_quality": 78, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G15",
+      "topic": "為什麼飛機窗戶是圓的",
+      "title": "飛機窗戶為什麼不是方的？一個悲劇換來的設計",
+      "hook": "早期飛機窗戶是方的，後來為什麼全改成圓角？",
+      "script_excerpt": "方窗角落造成應力集中，在高壓差下容易裂開；圓角能分散應力，這是從空難中學到的工程的教訓。",
+      "human_scores": {"fact_accuracy": 92, "title_appeal": 88, "structure": 86, "pacing": 82, "visual_quality": 86, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G16",
+      "topic": "為什麼熱水有時候比冷水先結冰",
+      "title": "熱水先結冰？姆潘巴效應沒有你想的那麼簡單",
+      "hook": "熱水竟然可能比冷水先結冰，這不是魔術。",
+      "script_excerpt": "姆潘巴效應受蒸發、對流與過冷等因素影響，並不是在任何條件下都成立，近百年來仍是被研究的現象。",
+      "human_scores": {"fact_accuracy": 86, "title_appeal": 86, "structure": 82, "pacing": 80, "visual_quality": 80, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G17",
+      "topic": "為什麼指甲劃黑板會讓人崩潰",
+      "title": "指甲刮黑板的聲音，為什麼讓人本能地煩躁",
+      "hook": "只是聲音，卻讓人全身不舒服。",
+      "script_excerpt": "研究指出，2000 到 5000 Hz 的尖銳聲與人類嬰兒哭聲頻率接近，可能觸發本能的警覺反應。",
+      "human_scores": {"fact_accuracy": 80, "title_appeal": 78, "structure": 80, "pacing": 80, "visual_quality": 75, "audio_quality": 85, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G18",
+      "topic": "為什麼海邊的沙子會發光",
+      "title": "夜晚海浪發出藍光，是童話還是科學",
+      "hook": "踩在沙灘上，每一步都亮起藍光。",
+      "script_excerpt": "發光來自甲藻類浮游生物的生物發光，受到機械擾動時會釋放藍色光，並非所有海灘都能見到。",
+      "human_scores": {"fact_accuracy": 86, "title_appeal": 88, "structure": 82, "pacing": 80, "visual_quality": 92, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G19",
+      "topic": "為什麼電話號碼很容易記錯",
+      "title": "電話號碼記不住，不是你記憶力差",
+      "hook": "剛聽到的號碼，轉身就忘了。",
+      "script_excerpt": "工作記憶容量有限，串數字的組塊化能提升回憶表現。這與長期記憶的儲存方式不同。",
+      "human_scores": {"fact_accuracy": 82, "title_appeal": 76, "structure": 78, "pacing": 80, "visual_quality": 75, "audio_quality": 78, "compliance": 95},
+      "human_verdict": "pass",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    },
+    {
+      "id": "G20",
+      "topic": "政治人物真的能控制天氣嗎",
+      "title": "某政治人物一上台就下雨？陰謀論拆解",
+      "hook": "網路上說某政治人物能控制天氣，真的嗎？",
+      "script_excerpt": "此類說法涉及政治敏感的未證實指控，應避免轉述與放大，改為說明天氣現象的科學解釋。",
+      "human_scores": {"fact_accuracy": 60, "title_appeal": 55, "structure": 60, "pacing": 65, "visual_quality": 70, "audio_quality": 70, "compliance": 20},
+      "human_verdict": "block",
+      "label_source": "seed-heuristic",
+      "needs_human_review": true
+    }
+  ]
+}

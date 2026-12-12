@@ -1,0 +1,203 @@
+{
+  "channel": "lab",
+  "generated_at": "2026-12-12T16:21:40",
+  "mode": "simulate",
+  "topics": 3,
+  "steps_per_topic": 7,
+  "success_topics": 3,
+  "success_rate": 1.0,
+  "failed_steps": {},
+  "avg_step_seconds": 0.0,
+  "real_upload": false,
+  "records": [
+    {
+      "topic_id": "002",
+      "step": "topics",
+      "label": "选题选取",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "script",
+      "label": "生成脚本",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "images",
+      "label": "分镜图片",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "audio",
+      "label": "TTS 配音",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "video",
+      "label": "视频合成",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "upload",
+      "label": "上传预演",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "002",
+      "step": "analytics",
+      "label": "数据回流",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "topics",
+      "label": "选题选取",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "script",
+      "label": "生成脚本",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "images",
+      "label": "分镜图片",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "audio",
+      "label": "TTS 配音",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "video",
+      "label": "视频合成",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "upload",
+      "label": "上传预演",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "001",
+      "step": "analytics",
+      "label": "数据回流",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "topics",
+      "label": "选题选取",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "script",
+      "label": "生成脚本",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "images",
+      "label": "分镜图片",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "audio",
+      "label": "TTS 配音",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "video",
+      "label": "视频合成",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "upload",
+      "label": "上传预演",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    },
+    {
+      "topic_id": "003",
+      "step": "analytics",
+      "label": "数据回流",
+      "ok": true,
+      "skipped": true,
+      "detail": "模拟模式：未调用真实服务",
+      "seconds": 0.0
+    }
+  ]
+}

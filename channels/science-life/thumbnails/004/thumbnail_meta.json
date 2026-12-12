@@ -1,0 +1,55 @@
+{
+  "channel": "science-life",
+  "topic_id": "004",
+  "title": "人死後大腦還會活多久",
+  "generated_at": "2026-12-12T16:31:43.613335",
+  "options": [
+    {
+      "id": 1,
+      "name": "醒目红黄",
+      "angle": "震撼反问",
+      "file": "option_1.jpg",
+      "readability": {
+        "pass": true,
+        "score": 100,
+        "text_ratio": 0.1,
+        "char_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "深邃科技蓝",
+      "angle": "科学揭秘",
+      "file": "option_2.jpg",
+      "readability": {
+        "pass": true,
+        "score": 100,
+        "text_ratio": 0.1,
+        "char_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": []
+      }
+    },
+    {
+      "id": 3,
+      "name": "清新青绿",
+      "angle": "冷知识",
+      "file": "option_3.jpg",
+      "readability": {
+        "pass": true,
+        "score": 100,
+        "text_ratio": 0.1,
+        "char_ratio": 0.1,
+        "contrast_ok": true,
+        "lines": 1,
+        "suggestions": []
+      }
+    }
+  ],
+  "selected": 1,
+  "selected_at": "2026-12-12T16:31:53.380712"
+}

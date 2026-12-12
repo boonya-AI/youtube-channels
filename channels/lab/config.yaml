@@ -1,0 +1,49 @@
+channel:
+  name: 实验室频道
+  handle: '@lab-local'
+  language: zh-TW
+  niche: capability-building
+  credentials_file: ''
+  channel_id: ''
+content:
+  upload_frequency: manual
+  upload_time: '09:00'
+  timezone: Asia/Taipei
+  video_format: landscape
+  target_duration_min: 5
+  script_style:
+    tone: curious_scientific
+    opening_hook: true
+    cta_at_end: true
+    word_count_per_minute: 180
+ai:
+  model: deepseek-v4-flash
+  topics_per_batch: 10
+  topic_preferences:
+  - 日常現象的科學原理
+  - 人體與健康的冷知識
+  - 動物行為的科學解釋
+  topic_blacklist:
+  - 政治相關
+  - 宗教信仰
+  - 爭議性社會議題
+  - 醫療建議
+tts:
+  provider: edge-tts
+  voice_id: zh-TW-HsiaoChenNeural
+  speed: 1
+  pitch: 0
+video:
+  resolution: 1920x1080
+  fps: 30
+  image_provider: pollinations
+  quality:
+    min_duration_sec: 20
+    min_width: 1280
+    min_height: 720
+    min_file_size_mb: 0.5
+    min_score: 60
+    use_shadow_fallback: true
+publishing:
+  allow_auto_publish: false
+  mode: sandbox

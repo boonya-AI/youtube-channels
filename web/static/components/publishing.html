@@ -11,14 +11,29 @@
     </div>
   </div>
 
-  <div class="glass panel" style="margin-bottom:18px">
-    <div class="panel-title">发布闸门</div>
+  <!-- 待发布内容预览：从哪个频道、发什么、画面预览 -->
+  <div class="module-head" style="margin-top:4px;margin-bottom:10px">
+    <div>
+      <div class="panel-title" style="font-size:14px;margin:0">待发布内容</div>
+      <div class="muted" style="font-size:11.5px;margin-top:3px">即将发布的视频 · 所属频道 · 内容预览</div>
+    </div>
+  </div>
+  <div id="publishPreview" style="margin-bottom:18px">
+    <div class="glass panel muted">加载中...</div>
+  </div>
+
+  <div class="glass panel" style="margin-bottom:18px;border-color:var(--yellow);border-left:3px solid var(--yellow)">
+    <div class="panel-title" style="display:flex;align-items:center;gap:8px">
+      <span id="guardBadge" style="font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:rgba(210,153,34,.14);color:var(--yellow);border:1px solid rgba(210,153,34,.32)">闸门关闭</span>
+      <span>发布闸门</span>
+      <span class="muted" style="font-size:11px;font-weight:400">— 真实发布总开关</span>
+    </div>
     <div id="guardStatus" class="kv-grid" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
-    <div class="row" style="border:none;justify-content:space-between">
-      <div class="form-hint" id="guardNotice" style="margin:0">平台级总开关默认关闭，仅允许预检与 dry-run。</div>
-      <div style="display:flex;gap:8px">
+    <div class="row" style="border:none;justify-content:space-between;align-items:center">
+      <div class="form-hint" id="guardNotice" style="margin:0;max-width:60%">当前仅允许预检与 dry-run，不会调用 YouTube 上传 API。开启后将真实发布视频，请谨慎操作。</div>
+      <div style="display:flex;gap:8px;align-items:center">
         <button class="btn btn-ghost" onclick="runExecutorOnce()">检查到期排期</button>
-        <button class="btn btn-secondary" id="guardToggleBtn" onclick="togglePublishGuard()">开启真实发布</button>
+        <button class="btn btn-danger" id="guardToggleBtn" onclick="togglePublishGuard()">⚠ 开启真实发布</button>
       </div>
     </div>
   </div>
@@ -83,5 +98,12 @@
       <button class="btn btn-secondary" onclick="closeScheduleModal()">取消</button>
       <button class="btn btn-primary" onclick="createSchedule()">创建排期</button>
     </div>
+  </div>
+</div>
+
+<div id="previewVideoModal" class="modal-mask" style="display:none" onclick="if(event.target===this)closePreviewVideo()">
+  <div class="glass modal-box" style="max-width:900px">
+    <div style="display:flex;justify-content:flex-end"><button class="btn btn-ghost" onclick="closePreviewVideo()">✕ 关闭</button></div>
+    <div id="previewVideoBody"></div>
   </div>
 </div>

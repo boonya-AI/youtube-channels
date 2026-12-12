@@ -274,6 +274,8 @@ def run_quality_check(channel: str, topic_id: str, config: dict = None,
         "video_check": {},
         "fact_check": {},
         "scores": {},
+        "scores_source": "",
+        "shadow_score": None,
         "compliance_issues": [],
         "blocked_reasons": [],
         "human_approved": auto_approve,
@@ -288,7 +290,14 @@ def run_quality_check(channel: str, topic_id: str, config: dict = None,
 
     # 2. 脚本 AI 核验 + 评分
     script = _find_script(channel, topic_id)
+    shadow = None
     if script:
+        try:
+            from shadow_score import score_text
+            shadow = score_text(script.read_text(encoding="utf-8"), config)
+            report["shadow_score"] = shadow
+        except Exception as e:
+            report["shadow_score"] = {"error": str(e)}
         console.print(f"[cyan]🧠 AI 事实核验与评分: {script.name}[/cyan]")
         ai = _ai_evaluate(script.read_text(encoding="utf-8"), config)
         if ai.get("ok"):
@@ -300,6 +309,7 @@ def run_quality_check(channel: str, topic_id: str, config: dict = None,
                 "verified": True,
             }
             report["scores"] = data.get("scores", {})
+            report["scores_source"] = "ai"
             report["compliance_issues"] = data.get("compliance_issues", [])
         else:
             # 降级策略：AI 核验不可用（如 provider 未配置）属于运维问题，不是内容问题。
@@ -309,7 +319,15 @@ def run_quality_check(channel: str, topic_id: str, config: dict = None,
                 "facts": [], "summary": "", "high_risk_count": 0,
                 "verified": False, "warning": f"AI 核验不可用: {ai.get('error', '')}",
             }
-            report["scores"] = {k: 70 for k in SCORE_WEIGHTS}  # 中性分
+            use_shadow = bool(
+                (config.get("video", {}).get("quality", {}) or {}).get("use_shadow_fallback", False)
+            )
+            if use_shadow and shadow and shadow.get("scores"):
+                report["scores"] = dict(shadow["scores"])
+                report["scores_source"] = "shadow"
+            else:
+                report["scores"] = {k: 70 for k in SCORE_WEIGHTS}  # 中性分
+                report["scores_source"] = "neutral"
             report["compliance_issues"] = []
     else:
         report["blocked_reasons"].append("未找到脚本文件")

@@ -3,25 +3,31 @@
   <div class="module-head">
     <div>
       <div class="module-title">工作台</div>
-      <div class="module-sub">跨频道全局概览 · 待办事项 · 近期动态。数据来自各频道产物与授权状态。</div>
+      <div class="module-sub">跨频道全局概览 · 从这里知道「现在该做什么」</div>
     </div>
     <div class="module-actions">
       <button class="btn btn-secondary" onclick="loadDashboardHome()">刷新</button>
     </div>
   </div>
 
-  <div id="homeStats" class="grid-6" style="margin-bottom:18px">
+  <!-- 下一步行动卡：最该做的一件事，点击直达 -->
+  <div id="homeNext" class="next-action" style="margin-bottom:18px">
+    <div class="muted">正在分析全局状态...</div>
+  </div>
+
+  <!-- 可点击统计卡：点击直达对应模块 -->
+  <div id="homeStats" class="grid-6 stat-links" style="margin-bottom:18px">
     <div class="glass panel muted">聚合中...</div>
   </div>
 
   <div class="grid-21">
     <div class="glass panel">
-      <div class="panel-title">频道一览</div>
-      <div id="homeChannels" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+      <div class="panel-title">待办事项 <span id="homeTodoCount" class="muted" style="font-weight:400"></span></div>
+      <div id="homeTodos" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
     </div>
     <div class="glass panel">
-      <div class="panel-title">待办事项</div>
-      <div id="homeTodos" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
+      <div class="panel-title">频道一览</div>
+      <div id="homeChannels" style="font-size:12.5px;color:var(--text-dim)">加载中...</div>
     </div>
   </div>
 </div>

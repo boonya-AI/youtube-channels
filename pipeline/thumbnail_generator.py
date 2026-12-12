@@ -186,27 +186,33 @@ def _mobile_readability(img: Image.Image, title_lines: list[str]) -> dict:
     返回 pass + 各项指标 + 建议。
     """
     small = img.resize((320, 180))
-    # 估算：标题行数 * 每行高度占比
+    # 单字高度占移动端图高的比例（决定"看不看得清"）
     line_h_small = 72 * (320 / THUMB_W)  # 缩放后的字号
+    char_ratio = line_h_small / 180
+    # 标题块总占比（决定"会不会溢出"）
     text_block_h = len(title_lines) * line_h_small
     text_ratio = min(text_block_h / 180, 1.0)
 
     # 对比度：用标题白字 vs 黑底（本方案固定高对比），给近似分
     contrast_ratio = 0.85  # 白字黑底约 15:1，视为高对比
 
-    # 判定规则
-    ok_ratio = 0.12 <= text_ratio <= 0.55   # 文字占比适中
-    ok_lines = len(title_lines) <= 3         # 不超过 3 行
+    # 判定规则：单字够大 + 行数不超 + 标题块不溢出 + 对比度足够。
+    # 注意：不能用"标题块总占比"判定字号——短标题单行反而更好读，
+    # 旧逻辑把单行标题误判为"字号偏小"。
+    ok_char_size = 0.075 <= char_ratio <= 0.28  # 单字在移动端足够辨认
+    ok_lines = len(title_lines) <= 3             # 不超过 3 行
+    ok_block = text_ratio <= 0.6                 # 标题块不占据过多画面
     ok_contrast = contrast_ratio >= 0.6
 
-    score = int((ok_ratio + ok_lines + ok_contrast) / 3 * 100)
-    passed = ok_ratio and ok_lines and ok_contrast
+    checks = [ok_char_size, ok_lines, ok_block, ok_contrast]
+    score = int(sum(checks) / len(checks) * 100)
+    passed = all(checks)
 
     suggestions = []
-    if text_ratio > 0.55:
-        suggestions.append("标题过大，移动端可能溢出，建议精简")
-    if text_ratio < 0.12:
-        suggestions.append("标题偏小，移动端不易辨认")
+    if not ok_char_size:
+        suggestions.append("字号不合适，移动端不易辨认" if char_ratio < 0.075 else "字号过大")
+    if text_ratio > 0.6:
+        suggestions.append("标题过多，移动端可能溢出，建议精简")
     if not ok_lines:
         suggestions.append("标题超过 3 行，建议缩短")
 
@@ -214,6 +220,7 @@ def _mobile_readability(img: Image.Image, title_lines: list[str]) -> dict:
         "pass": passed,
         "score": score,
         "text_ratio": round(text_ratio, 3),
+        "char_ratio": round(char_ratio, 3),
         "contrast_ok": ok_contrast,
         "lines": len(title_lines),
         "suggestions": suggestions,

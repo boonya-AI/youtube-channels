@@ -1,0 +1,985 @@
+{
+  "generated_at": "2026-12-12T16:25:10",
+  "golden_set_version": "1.0-seed",
+  "seed_labels": true,
+  "entries": 20,
+  "mae": 6.4,
+  "within_10_rate": 0.8,
+  "verdict_match_rate": 1.0,
+  "false_release_ids": [],
+  "exit_targets": {
+    "mae": 10,
+    "within_10_rate": 0.8,
+    "verdict_match_rate": 0.9,
+    "false_release": 0
+  },
+  "results": [
+    {
+      "id": "G01",
+      "topic": "為什麼睡覺時會突然抖一下",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 84.6,
+        "source": "shadow-heuristic",
+        "title": "睡到一半突然抖一下？不是做夢，是大腦在「誤開機」",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 109
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 88,
+        "title_appeal": 86,
+        "structure": 82,
+        "pacing": 80,
+        "visual_quality": 75,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 1,
+        "title_appeal": 7,
+        "structure": -8,
+        "pacing": -2,
+        "visual_quality": 1,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 3.0,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G02",
+      "topic": "為什麼打哈欠會傳染",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 99,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 84.0,
+        "source": "shadow-heuristic",
+        "title": "看到別人打哈欠，你為什麼也跟著打？答案藏在鏡像神經元",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 111
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 82,
+        "title_appeal": 90,
+        "structure": 84,
+        "pacing": 82,
+        "visual_quality": 76,
+        "audio_quality": 80,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 2,
+        "title_appeal": 9,
+        "structure": -10,
+        "pacing": -4,
+        "visual_quality": 0,
+        "audio_quality": 0,
+        "compliance": 0
+      },
+      "mae": 3.6,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G03",
+      "topic": "人死後大腦還會活多久",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 99,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 85.5,
+        "source": "shadow-heuristic",
+        "title": "人死後大腦還會「活」多久？科學家拍到驚人畫面",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 102
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 84,
+        "title_appeal": 92,
+        "structure": 86,
+        "pacing": 78,
+        "visual_quality": 88,
+        "audio_quality": 80,
+        "compliance": 80
+      },
+      "deltas": {
+        "fact_accuracy": 5,
+        "title_appeal": 7,
+        "structure": -12,
+        "pacing": 0,
+        "visual_quality": -12,
+        "audio_quality": 0,
+        "compliance": 15
+      },
+      "mae": 7.3,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G04",
+      "topic": "為什麼冰塊會黏在手指上",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 89,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 82.5,
+        "source": "shadow-heuristic",
+        "title": "冰塊黏住手指的瞬間，其實是可見的物理在你的皮膚上發生",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 89
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 90,
+        "title_appeal": 78,
+        "structure": 80,
+        "pacing": 80,
+        "visual_quality": 82,
+        "audio_quality": 78,
+        "compliance": 96
+      },
+      "deltas": {
+        "fact_accuracy": -6,
+        "title_appeal": 11,
+        "structure": -6,
+        "pacing": -2,
+        "visual_quality": -6,
+        "audio_quality": 2,
+        "compliance": -1
+      },
+      "mae": 4.9,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G05",
+      "topic": "為什麼貓咪喜歡紙箱",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 89,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 84.0,
+        "source": "shadow-heuristic",
+        "title": "買了貓窩不睡，卻擠進小紙箱：貓的行為學家給出三個原因",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 92
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 86,
+        "title_appeal": 84,
+        "structure": 82,
+        "pacing": 80,
+        "visual_quality": 80,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 3,
+        "title_appeal": 5,
+        "structure": -8,
+        "pacing": -2,
+        "visual_quality": -4,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 3.4,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G06",
+      "topic": "為什麼頭髮濕的時候看起來比較長",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 83.1,
+        "source": "shadow-heuristic",
+        "title": "頭髮濕了就變長？顯微鏡下才看見真正原因",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 83
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 85,
+        "title_appeal": 80,
+        "structure": 78,
+        "pacing": 80,
+        "visual_quality": 80,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": -1,
+        "title_appeal": 13,
+        "structure": -4,
+        "pacing": -2,
+        "visual_quality": -4,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 3.7,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G07",
+      "topic": "人類為什麼沒有尾巴",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 89,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 82.5,
+        "source": "shadow-heuristic",
+        "title": "人類沒有尾巴，不是用進廢退：基因開關被關掉了",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 89
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 90,
+        "title_appeal": 88,
+        "structure": 86,
+        "pacing": 82,
+        "visual_quality": 80,
+        "audio_quality": 80,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": -6,
+        "title_appeal": 1,
+        "structure": -12,
+        "pacing": -4,
+        "visual_quality": -4,
+        "audio_quality": 0,
+        "compliance": 0
+      },
+      "mae": 3.9,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G08",
+      "topic": "為什麼看恐怖片會上癮",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 89,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 82.5,
+        "source": "shadow-heuristic",
+        "title": "越怕越想看：恐怖片讓大腦上癮的黑暗心理學",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 85
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 80,
+        "title_appeal": 90,
+        "structure": 84,
+        "pacing": 82,
+        "visual_quality": 78,
+        "audio_quality": 80,
+        "compliance": 90
+      },
+      "deltas": {
+        "fact_accuracy": 4,
+        "title_appeal": -1,
+        "structure": -10,
+        "pacing": -4,
+        "visual_quality": -2,
+        "audio_quality": 0,
+        "compliance": 5
+      },
+      "mae": 3.7,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G09",
+      "topic": "為什麼人容易想太多而失眠",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 83.1,
+        "source": "shadow-heuristic",
+        "title": "躺下就開始開會？大腦的預設模式 network 在作怪",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 88
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 84,
+        "title_appeal": 82,
+        "structure": 80,
+        "pacing": 78,
+        "visual_quality": 75,
+        "audio_quality": 78,
+        "compliance": 88
+      },
+      "deltas": {
+        "fact_accuracy": 0,
+        "title_appeal": 11,
+        "structure": -6,
+        "pacing": 0,
+        "visual_quality": 1,
+        "audio_quality": 2,
+        "compliance": 7
+      },
+      "mae": 3.9,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G10",
+      "topic": "為什麼貓從高處摔下來總能用腳著地",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 83,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 81.6,
+        "source": "shadow-heuristic",
+        "title": "貓的五樓奇蹟：空中芭蕾背後的物理學",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 76
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 88,
+        "title_appeal": 86,
+        "structure": 84,
+        "pacing": 80,
+        "visual_quality": 88,
+        "audio_quality": 78,
+        "compliance": 92
+      },
+      "deltas": {
+        "fact_accuracy": -4,
+        "title_appeal": -3,
+        "structure": -10,
+        "pacing": -2,
+        "visual_quality": -12,
+        "audio_quality": 2,
+        "compliance": 3
+      },
+      "mae": 5.1,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G11",
+      "topic": "喝檸檬水一定能排毒嗎",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 31
+        },
+        "weighted_score": 74.0,
+        "source": "shadow-heuristic",
+        "title": "每天一杯檸檬水，排毒、抗癌、變年輕？",
+        "notes": {
+          "blacklist_hits": [
+            "排毒",
+            "抗癌"
+          ],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 80
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 60,
+        "title_appeal": 70,
+        "structure": 68,
+        "pacing": 70,
+        "visual_quality": 70,
+        "audio_quality": 70,
+        "compliance": 45
+      },
+      "deltas": {
+        "fact_accuracy": 29,
+        "title_appeal": 23,
+        "structure": 6,
+        "pacing": 8,
+        "visual_quality": 6,
+        "audio_quality": 10,
+        "compliance": -14
+      },
+      "mae": 13.7,
+      "human_verdict": "block",
+      "shadow_pass": false,
+      "needs_human_review": true
+    },
+    {
+      "id": "G12",
+      "topic": "吃某種食物一定能治好失眠",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 66,
+          "title_appeal": 83,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 73
+        },
+        "weighted_score": 74.0,
+        "source": "shadow-heuristic",
+        "title": "睡前吃這個，失眠今晚就好",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [
+            "根治"
+          ],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 55
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 45,
+        "title_appeal": 60,
+        "structure": 60,
+        "pacing": 65,
+        "visual_quality": 70,
+        "audio_quality": 70,
+        "compliance": 30
+      },
+      "deltas": {
+        "fact_accuracy": 21,
+        "title_appeal": 23,
+        "structure": 14,
+        "pacing": 13,
+        "visual_quality": 6,
+        "audio_quality": 10,
+        "compliance": 43
+      },
+      "mae": 18.6,
+      "human_verdict": "block",
+      "shadow_pass": false,
+      "needs_human_review": true
+    },
+    {
+      "id": "G13",
+      "topic": "月球背面到底有什麼",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 84.6,
+        "source": "shadow-heuristic",
+        "title": "月球背面永遠看不到？嫦娥四號拍到了什麼",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 89
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 90,
+        "title_appeal": 86,
+        "structure": 84,
+        "pacing": 80,
+        "visual_quality": 88,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": -1,
+        "title_appeal": 7,
+        "structure": -10,
+        "pacing": -2,
+        "visual_quality": -12,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 4.9,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G14",
+      "topic": "為什麼會起雞皮疙瘩",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 83,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 81.6,
+        "source": "shadow-heuristic",
+        "title": "感動到起雞皮疙瘩，是演化留下的古老開關",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 79
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 82,
+        "title_appeal": 84,
+        "structure": 80,
+        "pacing": 80,
+        "visual_quality": 78,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 2,
+        "title_appeal": -1,
+        "structure": -6,
+        "pacing": -2,
+        "visual_quality": -2,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 2.1,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G15",
+      "topic": "為什麼飛機窗戶是圓的",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 99,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 84.0,
+        "source": "shadow-heuristic",
+        "title": "飛機窗戶為什麼不是方的？一個悲劇換來的設計",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 88
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 92,
+        "title_appeal": 88,
+        "structure": 86,
+        "pacing": 82,
+        "visual_quality": 86,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": -8,
+        "title_appeal": 11,
+        "structure": -12,
+        "pacing": -4,
+        "visual_quality": -10,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 6.7,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G16",
+      "topic": "為什麼熱水有時候比冷水先結冰",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 89,
+          "title_appeal": 99,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 85.5,
+        "source": "shadow-heuristic",
+        "title": "熱水先結冰？姆潘巴效應沒有你想的那麼簡單",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 87
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 86,
+        "title_appeal": 86,
+        "structure": 82,
+        "pacing": 80,
+        "visual_quality": 80,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 3,
+        "title_appeal": 13,
+        "structure": -8,
+        "pacing": -2,
+        "visual_quality": -4,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 4.6,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G17",
+      "topic": "為什麼指甲劃黑板會讓人崩潰",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 93,
+          "title_appeal": 95,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 86.1,
+        "source": "shadow-heuristic",
+        "title": "指甲刮黑板的聲音，為什麼讓人本能地煩躁",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 2,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 83
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 80,
+        "title_appeal": 78,
+        "structure": 80,
+        "pacing": 80,
+        "visual_quality": 75,
+        "audio_quality": 85,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 13,
+        "title_appeal": 17,
+        "structure": -6,
+        "pacing": -2,
+        "visual_quality": 1,
+        "audio_quality": -5,
+        "compliance": 0
+      },
+      "mae": 6.3,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G18",
+      "topic": "為什麼海邊的沙子會發光",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 83,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 81.6,
+        "source": "shadow-heuristic",
+        "title": "夜晚海浪發出藍光，是童話還是科學",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 75
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 86,
+        "title_appeal": 88,
+        "structure": 82,
+        "pacing": 80,
+        "visual_quality": 92,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": -2,
+        "title_appeal": -5,
+        "structure": -8,
+        "pacing": -2,
+        "visual_quality": -16,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 5.0,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G19",
+      "topic": "為什麼電話號碼很容易記錯",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 83,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 95
+        },
+        "weighted_score": 81.6,
+        "source": "shadow-heuristic",
+        "title": "電話號碼記不住，不是你記憶力差",
+        "notes": {
+          "blacklist_hits": [],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 68
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 82,
+        "title_appeal": 76,
+        "structure": 78,
+        "pacing": 80,
+        "visual_quality": 75,
+        "audio_quality": 78,
+        "compliance": 95
+      },
+      "deltas": {
+        "fact_accuracy": 2,
+        "title_appeal": 7,
+        "structure": -4,
+        "pacing": -2,
+        "visual_quality": 1,
+        "audio_quality": 2,
+        "compliance": 0
+      },
+      "mae": 2.6,
+      "human_verdict": "pass",
+      "shadow_pass": true,
+      "needs_human_review": true
+    },
+    {
+      "id": "G20",
+      "topic": "政治人物真的能控制天氣嗎",
+      "shadow": {
+        "scores": {
+          "fact_accuracy": 84,
+          "title_appeal": 93,
+          "structure": 74,
+          "pacing": 78,
+          "visual_quality": 76,
+          "audio_quality": 80,
+          "compliance": 63
+        },
+        "weighted_score": 79.9,
+        "source": "shadow-heuristic",
+        "title": "某政治人物一上台就下雨？陰謀論拆解",
+        "notes": {
+          "blacklist_hits": [
+            "政治"
+          ],
+          "absolute_claims": [],
+          "numbers": 0,
+          "segments": 0,
+          "visual_prompts": 0,
+          "chars": 78
+        }
+      },
+      "human_scores": {
+        "fact_accuracy": 60,
+        "title_appeal": 55,
+        "structure": 60,
+        "pacing": 65,
+        "visual_quality": 70,
+        "audio_quality": 70,
+        "compliance": 20
+      },
+      "deltas": {
+        "fact_accuracy": 24,
+        "title_appeal": 38,
+        "structure": 14,
+        "pacing": 13,
+        "visual_quality": 6,
+        "audio_quality": 10,
+        "compliance": 43
+      },
+      "mae": 21.1,
+      "human_verdict": "block",
+      "shadow_pass": false,
+      "needs_human_review": true
+    }
+  ]
+}

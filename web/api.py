@@ -14,6 +14,7 @@ import io
 import json
 import os
 import sys
+import threading
 import traceback
 from pathlib import Path
 from typing import Optional
@@ -29,6 +30,11 @@ load_dotenv()
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
+_TOKEN_REFRESH_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _token_lock(channel: str) -> threading.Lock:
+    return _TOKEN_REFRESH_LOCKS.setdefault(channel, threading.Lock())
 
 app = FastAPI(
     title="YouTube 频道自动化生产系统",
@@ -144,23 +150,66 @@ def api_list_channels():
 
 
 def _channel_auth_status(channel: str) -> dict:
-    """频道授权状态（供频道管理 / 状态端点共用）"""
+    """频道授权状态（供频道管理 / 状态端点共用）。
+
+    access token 每小时过期属正常现象；只要有 refresh token 就自动续期并落盘，
+    不应要求用户重启后重新走 OAuth。只有 refresh token 失效/缺失才提示重新授权。
+    """
+    from google.oauth2.credentials import Credentials
+    from google.auth.transport.requests import Request
+
     ch_dir = ROOT / "channels" / channel
     config = _load_config(channel)
+    token_path = ch_dir / "token.json"
+    scopes = [
+        "https://www.googleapis.com/auth/youtube.upload",
+        "https://www.googleapis.com/auth/youtube.readonly",
+        "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ]
     status = {
         "credentials_uploaded": (ch_dir / "credentials.json").exists(),
-        "token_exists": (ch_dir / "token.json").exists(),
+        "token_exists": token_path.exists(),
         "channel_id": config.get("channel", {}).get("channel_id", ""),
+        "token_valid": False,
+        "token_expired": True,
+        "refreshable": False,
+        "needs_reauth": False,
+        "token_refreshed": False,
+        "warning": "",
     }
-    if status["token_exists"]:
-        try:
-            from google.oauth2.credentials import Credentials
-            creds = Credentials.from_authorized_user_file(str(ch_dir / "token.json"))
-            status["token_valid"] = bool(creds.valid)
-            status["token_expired"] = bool(creds.expired) if creds else True
-        except Exception:
-            status["token_valid"] = False
-            status["token_expired"] = True
+    if not status["token_exists"]:
+        status["needs_reauth"] = True
+        status["warning"] = "未找到 token.json，需先完成 OAuth 授权"
+        status["authorized"] = False
+        return status
+
+    try:
+        creds = Credentials.from_authorized_user_file(str(token_path), scopes)
+        if creds and creds.expired and creds.refresh_token:
+            with _token_lock(channel):
+                # 双检：等锁期间可能已被另一个请求刷新
+                creds = Credentials.from_authorized_user_file(str(token_path), scopes)
+                if creds and creds.expired and creds.refresh_token:
+                    try:
+                        creds.refresh(Request())
+                        tmp = token_path.with_name(token_path.name + ".tmp")
+                        tmp.write_text(creds.to_json(), encoding="utf-8")
+                        tmp.replace(token_path)
+                        status["token_refreshed"] = True
+                    except Exception:
+                        status["needs_reauth"] = True
+                        status["warning"] = "Token 自动续期失败，请重新授权"
+        status["token_valid"] = bool(creds and creds.valid)
+        status["token_expired"] = bool(creds.expired) if creds else True
+        status["refreshable"] = bool(creds and creds.refresh_token)
+        if not status["token_valid"] and (status["needs_reauth"] or not status["refreshable"]):
+            status["needs_reauth"] = True
+    except Exception:
+        status["token_valid"] = False
+        status["token_expired"] = True
+        status["needs_reauth"] = True
+        status["warning"] = "token.json 读取失败，请重新授权"
+
     status["authorized"] = bool(status["token_valid"] and status["channel_id"])
     return status
 
@@ -243,11 +292,21 @@ def _content_rows(channel: Optional[str], status: Optional[str],
         for t in db.list_content(ch, status or "", keyword or ""):
             tid = t.get("id", "")
             vid = t.get("video_id", "")
+            local_file = videos_dir / f"{tid}.mp4"
+            has_video = local_file.exists()
+            local_url = f"/channels/{ch}/videos/{tid}.mp4" if has_video else ""
+            # video_url 用于「播放」按钮：本地成片优先本地地址，已发布则用 YouTube 链接
+            video_url = ""
+            if has_video:
+                video_url = local_url
+            elif vid:
+                video_url = f"https://www.youtube.com/watch?v={vid}"
             rows.append({
                 **t,
                 "channel": ch,
-                "has_video": (videos_dir / f"{tid}.mp4").exists(),
-                "video_url": f"https://www.youtube.com/watch?v={vid}" if vid else "",
+                "has_video": has_video,
+                "video_url": video_url,
+                "local_video_url": local_url,
             })
     rows.sort(key=lambda r: (r.get("views", 0) or 0, r.get("id", "")), reverse=True)
     return rows
@@ -786,7 +845,12 @@ def api_channel_videos(channel: str):
             try:
                 import json as _json
                 qr = _json.loads(qr_path.read_text(encoding="utf-8"))
-                quality = {"verdict": qr.get("verdict"), "score": qr.get("weighted_score")}
+                quality = {
+                    "verdict": qr.get("verdict"),
+                    "score": qr.get("weighted_score"),
+                    "human_approved": bool(qr.get("human_approved")),
+                    "reviewed_at": qr.get("reviewed_at", ""),
+                }
             except Exception:
                 pass
         items.append({
@@ -876,6 +940,41 @@ def api_thumbnail_select(channel: str, topic_id: str, body: ThumbnailSelectReque
         raise HTTPException(status_code=400, detail=result.get("error", "选择失败"))
     return result
 
+
+# ═══════════════════════════════ 质量门禁 · 人工审核（发布就绪） ═══════════════════════════════
+
+@app.get("/api/quality/{channel}/{topic_id}")
+def api_quality_report(channel: str, topic_id: str):
+    """读取某条内容的质量报告（不存在时返回 None）"""
+    qr_path = ROOT / "channels" / channel / "quality" / f"{topic_id}_quality_report.json"
+    if not qr_path.exists():
+        return {"exists": False}
+    try:
+        import json as _json
+        return {"exists": True, "report": _json.loads(qr_path.read_text(encoding="utf-8"))}
+    except Exception as e:
+        raise HTTPException(500, f"质量报告读取失败: {e}")
+
+
+class QualityReviewRequest(BaseModel):
+    approved: bool
+    note: str = ""
+
+
+@app.post("/api/quality/{channel}/{topic_id}/review")
+def api_quality_review(channel: str, topic_id: str, body: QualityReviewRequest):
+    """
+    人工审核质量门禁（只更新报告，不触发发布）。
+    审核通过仅表示内容可进入待发布队列，真实发布仍需单独开启闸门。
+    """
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    from quality_agent import approve
+    result = approve(channel, topic_id, approved=body.approved, note=body.note)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("error", "审核失败"))
+    return result
+
+
 # ═══════════════════════════════ 生产中心 · 任务队列（S2-4） ═══════════════════════════════
 
 @app.get("/api/pipeline/runs")
@@ -930,6 +1029,70 @@ def api_delete_schedule(schedule_id: int):
     if not get_db().delete_schedule(schedule_id):
         raise HTTPException(404, f"排期 #{schedule_id} 不存在")
     return {"ok": True, "id": schedule_id}
+
+
+# ═══════════════════════════════ 发布中心 · 待发布内容预览 ═══════════════════════════════
+
+@app.get("/api/publish/preview")
+def api_publish_preview():
+    """
+    聚合所有「ready 成片」的完整发布预览：频道身份 + 视频元数据 + 封面 + 内容要点 + 发布就绪状态。
+    让「这条视频从哪个频道、发布什么内容」一眼看全。lab 沙盒频道不计入。
+    """
+    from db import get_db
+    db = get_db()
+    items = []
+    for ch in _list_channels():
+        name = ch["name"]
+        if name == "lab":  # 沙盒频道不发真实内容
+            continue
+        cfg = _load_config(name)
+        channel_info = cfg.get("channel", {})
+        auth_path = ROOT / "channels" / name / "token.json"
+        auth = _channel_auth_status(name)
+
+        for topic in db.list_topics(name, status="ready"):
+            tid = topic["id"]
+            thumb = _video_thumbnail_url(name, tid)
+            video_file = ROOT / "channels" / name / "videos" / f"{tid}.mp4"
+            duration = _video_duration(name, tid)
+            size_mb = round(video_file.stat().st_size / 1024 / 1024, 2) if video_file.exists() else 0
+
+            qr_path = ROOT / "channels" / name / "quality" / f"{tid}_quality_report.json"
+            quality = {}
+            if qr_path.exists():
+                try:
+                    qr = json.loads(qr_path.read_text(encoding="utf-8"))
+                    quality = {
+                        "verdict": qr.get("verdict"),
+                        "score": qr.get("weighted_score"),
+                        "human_approved": bool(qr.get("human_approved")),
+                    }
+                except Exception:
+                    pass
+
+            items.append({
+                "topic_id": tid,
+                "channel": name,
+                "channel_name": channel_info.get("name", ch.get("display_name", name)),
+                "channel_handle": channel_info.get("handle", ""),
+                "channel_id": auth.get("channel_id", ""),
+                "channel_niche": channel_info.get("niche", ""),
+                "authorized": bool(auth.get("authorized")),
+                "title": topic.get("topic", tid),
+                "category": topic.get("category", ""),
+                "hook": topic.get("hook", ""),
+                "keywords": topic.get("keywords", []),
+                "key_points": topic.get("key_points", []),
+                "thumbnail_url": thumb,
+                "video_url": f"/channels/{name}/videos/{tid}.mp4" if video_file.exists() else "",
+                "duration_sec": duration,
+                "size_mb": size_mb,
+                "quality": quality,
+                "created_at": topic.get("created_at", ""),
+            })
+    items.sort(key=lambda x: (x["channel"], x["topic_id"]))
+    return {"total": len(items), "items": items}
 
 
 # ═══════════════════════════════ 发布中心 · 发布闸门 / 预检 / 配额 ═══════════════════════════════
@@ -1523,33 +1686,11 @@ async def api_youtube_auth_callback(state: str, code: str = Query(...), error: s
 
 @app.get("/api/youtube/status/{channel}")
 def api_youtube_status(channel: str):
-    """检查 YouTube 授权状态"""
+    """检查 YouTube 授权状态；access token 过期时自动用 refresh token 续期。"""
     ch_dir = ROOT / "channels" / channel
     if not ch_dir.exists():
         raise HTTPException(404, f"频道 {channel} 不存在")
-
-    creds_file = ch_dir / "credentials.json"
-    token_file = ch_dir / "token.json"
-    config = _load_config(channel)
-
-    status = {
-        "credentials_uploaded": creds_file.exists(),
-        "token_exists": token_file.exists(),
-        "channel_id": config.get("channel", {}).get("channel_id", ""),
-    }
-
-    # 检查 token 是否有效
-    if token_file.exists():
-        try:
-            from google.oauth2.credentials import Credentials
-            creds = Credentials.from_authorized_user_file(str(token_file))
-            status["token_valid"] = creds.valid
-            status["token_expired"] = creds.expired if creds else True
-        except Exception:
-            status["token_valid"] = False
-            status["token_expired"] = True
-
-    return status
+    return _channel_auth_status(channel)
 
 
 # ═══════════════════════════════ 字幕解析 API ═══════════════════════════════

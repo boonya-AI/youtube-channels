@@ -73,14 +73,84 @@ def generate_script(channel: str, topic: dict, config: dict) -> str:
 
     console.print(f"[cyan]正在生成脚本：[bold]{topic['topic']}[/bold][/cyan]")
 
-    with console.status("[bold green]AI 正在写作..."):
-        system_prompt = (
-            "你是专业的中文（繁体）YouTube 科普频道编剧。"
-            "请用繁体中文撰写，语气轻松自然，适合台湾观众。"
-        )
-        response_text = provider.chat(prompt, system_prompt, config, max_tokens=12000)
+    try:
+        with console.status("[bold green]AI 正在写作..."):
+            system_prompt = (
+                "你是专业的中文（繁体）YouTube 科普频道编剧。"
+                "请用繁体中文撰写，语气轻松自然，适合台湾观众。"
+            )
+            response_text = provider.chat(prompt, system_prompt, config, max_tokens=12000)
+        if not response_text or not response_text.strip():
+            raise ValueError("LLM 返回空内容")
+        return response_text
+    except Exception as e:
+        # 确定性降级：外部 LLM 不可用（key 失效/欠费/网络）时，
+        # 用选题自带素材生成结构完整的脚本，保证能力建设期流水线不被卡死。
+        # 降级脚本会被质量门禁标记 scores_source=fallback，提醒人工复核。
+        console.print(f"[yellow]⚠ LLM 不可用（{str(e)[:80]}），启用确定性脚本降级[/yellow]")
+        return _fallback_script(topic, config)
 
-    return response_text
+
+def _fallback_script(topic: dict, config: dict) -> str:
+    """
+    基于选题 key_points 生成结构完整的分镜脚本（不依赖任何外部 API）。
+    输出格式与 parse_storyboard / synthesize_audio 完全兼容：
+      **[SEGMENT n - mm:ss-mm:ss]** + **旁白：** + **畫面：**
+    """
+    title = topic["topic"]
+    hook = topic.get("hook", "") or f"你有沒有想过，{title}？"
+    points = [p for p in topic.get("key_points", []) if p]
+    if not points:
+        points = [f"關於「{title}」的科學原理", "這個現象背後有趣的成因", "科學家最新的研究發現"]
+    keywords = topic.get("keywords", [])
+
+    # 视觉 prompt：用英文关键词拼装，即使占位图也能保证分镜不为空
+    kw_en = ", ".join(keywords[:3]) if keywords else "science, documentary, educational"
+    visuals = [
+        f"Cinematic wide shot illustrating {title}, dramatic lighting, documentary style, {kw_en}",
+        f"Close-up scientific visualization of {points[0]}, high detail, blue tones, {kw_en}",
+        f"Animated diagram showing {points[min(1, len(points)-1)]}, clean educational style, {kw_en}",
+        f"Split screen comparison and data visualization about {title}, modern infographic, {kw_en}",
+        "Host smiling in a cozy studio with science graphics on the wall, warm inviting lighting, subscribe call to action",
+    ]
+
+    # 时间段分配（HOOK 15s + 4 段 + CTA，符合 target_duration_min 默认 5 分钟内的节奏）
+    seg_titles = ["HOOK - 0:00-0:15", "SEGMENT 1 - 0:15-1:15",
+                  "SEGMENT 2 - 1:15-2:15", "SEGMENT 3 - 2:15-3:15",
+                  "CTA - 3:15-3:30"]
+    narrations = [
+        f"{hook} 今天，我們就來聊聊——{title}。",
+        f"首先要從這一點說起：{points[0]}。這聽起來簡單，但背後藏著不少學問。",
+        f"接下來更有趣：{points[min(1, len(points)-1)]}。科學家為此做了不少研究，結論可能會顛覆你的想像。",
+        (f"最後別忘了：{points[min(2, len(points)-1)]}。" if len(points) > 2
+         else f"總結一下：{title}，其實比你想像的更精彩。")
+        + "  science 的魅力，就在於把日常變成驚喜。",
+        f"如果這支影片讓你學到新東西，記得按讚、訂閱並開啟小鈴鐺。我們下次見！",
+    ]
+
+    lines = [
+        f"# {title}", "",
+        f"**ID**: {topic['id']}  ",
+        f"**分类**: {topic.get('category', '')}  ",
+        f"**生成方式**: 确定性降级（LLM 不可用）  ", "",
+        "---", "",
+        "### Part 1: 优化后的标题（备选）", "",
+        f"1. **{title}？科學家給出答案**",
+        f"2. **你以為你懂{title}？真相出乎意料**", "",
+        "---", "",
+        "### Part 2: 完整分镜脚本", "",
+    ]
+    for i, (seg, nar, vis) in enumerate(zip(seg_titles, narrations, visuals)):
+        lines += [f"**[{seg}]**", f"**旁白：** {nar}", f"**畫面：** {vis}", ""]
+    lines += [
+        "---", "",
+        "### Part 3: YouTube 描述（含 SEO）", "",
+        f"你知道{title}的真正原因嗎？這支影片用三分鐘講清楚。", "",
+        "---", "",
+        "### Part 4: 标签", "",
+        ", ".join(keywords + ["科學", "科普", "知識", "繁體中文"]), "",
+    ]
+    return "\n".join(lines)
 
 
 def save_script(channel: str, topic: dict, script_content: str) -> Path:
